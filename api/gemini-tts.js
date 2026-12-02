@@ -22,6 +22,18 @@ function buildNaturalNorwegianPrompt({ text, stylePrompt, dialectName, personaNa
 }
 
 export default async function handler(req, res) {
+  if (req.method === 'GET') {
+    const hasServerKey = Boolean(
+      (process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY || '').trim()
+    )
+    res.status(200).json({
+      ok: true,
+      hasServerKey,
+      primaryModel: GEMINI_TTS_MODELS[0],
+    })
+    return
+  }
+
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' })
     return

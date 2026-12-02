@@ -1830,7 +1830,7 @@ export default function App() {
     return model;
   };
 
-  // Fetch neural Norwegian speech via /api/gemini-tts (uses gemini-3.8-flash-tts + disk cache)
+  // Fetch neural Norwegian speech via /api/gemini-tts (with direct Gemini 3.8 TTS fallback if serverless route fails)
   const fetchGeminiTtsAudioBuffer = async (text, persona, ctx) => {
     const chosenVoice = persona?.ttsVoice || 'Fenrir';
     const dialectName = persona?.dialectName || 'Stavangersk';
@@ -1841,30 +1841,96 @@ export default function App() {
       return ttsCacheRef.current.get(cacheKey);
     }
 
-    const res = await fetch('/api/gemini-tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text,
-        voiceName: chosenVoice,
-        personaName,
-        dialectName,
-        stylePrompt,
-        apiKey: userApiKey.trim() || undefined
-      })
-    });
+    let audioData = null;
+    let mimeType = 'audio/wav';
+    let model = 'gemini-3.8-flash-tts';
 
-    if (!res.ok) {
-      throw new Error(`TTS HTTP ${res.status}`);
+    // 1. Primary path: server route (/api/gemini-tts via Vite locally or Vercel serverless function)
+    try {
+      const res = await fetch('/api/gemini-tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          voiceName: chosenVoice,
+          personaName,
+          dialectName,
+          stylePrompt,
+          apiKey: userApiKey.trim() || undefined
+        })
+      });
+
+      if (res.ok) {
+        const result = await res.json();
+        if (result?.data) {
+          audioData = result.data;
+          mimeType = result.mimeType || 'audio/wav';
+          model = result.model || 'gemini-3.8-flash-tts';
+        }
+      }
+    } catch {
+      // Fall through to direct browser Gemini TTS call if API key is available
     }
 
-    const result = await res.json();
-    const audioData = result?.data;
-    const mimeType = result?.mimeType || 'audio/wav';
-    const model = result?.model || 'gemini-3.8-flash-tts';
-
+    // 2. Direct browser fallback: guarantees identical Gemini 3.8 Flash TTS on Vercel even if /api/gemini-tts is unavailable
     if (!audioData) {
-      throw new Error('No inline audio data');
+      const directKey = userApiKey.trim();
+      if (!directKey) {
+        throw new Error('Gemini TTS unavailable and no client API key configured');
+      }
+      const promptText = stylePrompt.trim()
+        ? `${stylePrompt.trim()}\n\nSpeak ONLY the following Norwegian line verbatim:\n${text}`
+        : `Speak warmly, fluently, and conversationally as ${personaName} in authentic ${dialectName} Norwegian dialect, like chatting naturally with a friend over coffee. Say ONLY the following line verbatim:\n${text}`;
+
+      const directModels = [
+        'gemini-3.8-flash-tts',
+        'gemini-3.1-flash-tts-preview',
+        'gemini-2.5-flash-preview-tts',
+        'gemini-3.8-flash-lite-tts'
+      ];
+
+      let lastErr = 'All direct Gemini TTS models failed';
+      for (const candidateModel of directModels) {
+        const apiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:generateContent?key=${encodeURIComponent(directKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: promptText }] }],
+              generationConfig: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: {
+                      voiceName: chosenVoice
+                    }
+                  }
+                }
+              }
+            })
+          }
+        );
+
+        if (!apiRes.ok) {
+          lastErr = `${candidateModel}: HTTP ${apiRes.status}`;
+          if ([404, 429, 500, 503].includes(apiRes.status)) continue;
+          throw new Error(lastErr);
+        }
+
+        const result = await apiRes.json();
+        const part = result?.candidates?.[0]?.content?.parts?.[0];
+        if (part?.inlineData?.data) {
+          audioData = part.inlineData.data;
+          mimeType = part.inlineData.mimeType || 'audio/wav';
+          model = candidateModel;
+          break;
+        }
+      }
+
+      if (!audioData) {
+        throw new Error(lastErr);
+      }
     }
 
     const rawBuffer = base64ToArrayBuffer(audioData);
@@ -2012,6 +2078,7 @@ export default function App() {
         source.start(0);
         return;
       } catch (ttsErr) {
+        console.warn('[MeoLingo] Gemini TTS failed, falling back to browser speech:', ttsErr);
         // Proceed seamlessly to Layer 2 (Web Speech API / Web Audio Synth)
       }
     }

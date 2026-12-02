@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/gemini-tts.js": {
+      "maxDuration": 30
+    }
+  }
+}
