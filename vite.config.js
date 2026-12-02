@@ -31,6 +31,13 @@ function geminiTtsMiddleware(env) {
   return {
     name: 'gemini-tts-api',
     configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url === '/privacy' || req.url === '/privacy/') {
+          req.url = '/privacy.html'
+        }
+        next()
+      })
+
       server.middlewares.use('/api/gemini-tts', async (req, res) => {
         if (req.method !== 'POST') {
           res.statusCode = 405

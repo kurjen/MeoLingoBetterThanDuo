@@ -9,6 +9,13 @@ import {
   pcm16ToAudioVisemes
 } from './lipsyncNo';
 import {
+  NorwegianFjordBackdrop,
+  CefrLevelIcon,
+  PersonaPortrait
+} from './LandingVisuals';
+import AuthModal from './components/AuthModal';
+import { useUserProgress } from './hooks/useUserProgress';
+import {
   Flame,
   Heart,
   Infinity as InfinityIcon,
@@ -51,7 +58,16 @@ import {
   PhoneOff,
   PhoneCall,
   Radio,
-  Sparkle
+  Sparkle,
+  Home,
+  BarChart3,
+  Bookmark,
+  MapPin,
+  Trophy,
+  SlidersHorizontal,
+  LogIn,
+  LogOut,
+  Cloud
 } from 'lucide-react';
 
 // ==========================================
@@ -63,6 +79,64 @@ const LEVELS = [
   { level: 3, title: 'Nabo', minXp: 250, maxXp: 450 },
   { level: 4, title: 'Dialektvenn', minXp: 450, maxXp: 700 },
   { level: 5, title: 'Lokalbefolkning', minXp: 700, maxXp: 1200 }
+];
+
+const CEFR_LEVELS = [
+  {
+    code: 'A1',
+    label: 'Beginner',
+    summary: 'Very short, simple sentences • Slow, clear pace',
+    paceLabel: 'Slow & clear',
+    paceRate: 0.85,
+    voicePaceDirection:
+      'Speak slowly, clearly, and gently with brief pauses between phrases so a complete A1 beginner can understand every word.',
+    llmInstruction:
+      'CEFR A1 (Beginner): Use very short, simple sentences (1-2 short sentences, max 8 words per sentence). Use only basic everyday Norwegian words and present tense. Keep dialect very light and easy to understand (stick mostly to clear forms with at most 1 simple local word). End with a very simple yes/no or 2-option question. Make suggestedHints very short A1 phrases (4-7 words).'
+  },
+  {
+    code: 'A2',
+    label: 'Elementary',
+    summary: 'Simple everyday sentences • Relaxed pace',
+    paceLabel: 'Relaxed',
+    paceRate: 0.92,
+    voicePaceDirection:
+      'Speak at a relaxed, unhurried, clearly articulated conversational pace suitable for an A2 elementary learner.',
+    llmInstruction:
+      'CEFR A2 (Elementary): Use clear, simple everyday Norwegian (2 short sentences). Stick to familiar topics, simple connectors (og, men, fordi), and light friendly dialect touches. End with a clear, straightforward follow-up question. Make suggestedHints clear A2 sentences (6-10 words).'
+  },
+  {
+    code: 'B1',
+    label: 'Intermediate',
+    summary: 'Natural daily conversation • Comfortable pace',
+    paceLabel: 'Natural',
+    paceRate: 1.0,
+    voicePaceDirection:
+      'Speak at a natural, comfortable everyday conversational pace suitable for a B1 intermediate learner.',
+    llmInstruction:
+      'CEFR B1 (Intermediate): Speak natural everyday Norwegian (2 sentences) with authentic local dialect expressions, varied tenses, and common colloquial phrasing. End with an engaging open-ended question. Make suggestedHints natural B1 replies.'
+  },
+  {
+    code: 'B2',
+    label: 'Upper Int.',
+    summary: 'Fluent dialect & idioms • Native pace',
+    paceLabel: 'Fluent native',
+    paceRate: 1.0,
+    voicePaceDirection:
+      'Speak fluently at a natural native Norwegian conversational pace with authentic dialect rhythm and connected speech.',
+    llmInstruction:
+      'CEFR B2 (Upper Intermediate): Speak fluently and expressively in authentic local dialect (2-3 sentences) using natural idioms, nuances, and colloquialisms. Ask a thoughtful follow-up question that encourages expressing opinions or stories. Make suggestedHints rich B2 replies.'
+  },
+  {
+    code: 'C1',
+    label: 'Advanced',
+    summary: 'Rich dialect, humor & nuance • Lively native pace',
+    paceLabel: 'Lively native',
+    paceRate: 1.04,
+    voicePaceDirection:
+      'Speak at a lively, authentic native Norwegian pace with natural dialect cadence, contractions, humor, and effortless conversational flow.',
+    llmInstruction:
+      'CEFR C1 (Advanced): Speak at full native depth and nuance in rich, authentic local dialect (2-3 sentences) with natural humor, idioms, cultural references, and subtle phrasing. Ask an engaging, nuanced follow-up question. Make suggestedHints sophisticated C1 replies.'
+  }
 ];
 
 const PRESET_PERSONAS = [
@@ -1356,11 +1430,25 @@ export default function App() {
   // Navigation Step: 'onboarding' | 'icebreaker' | 'chat' | 'videocall'
   const [step, setStep] = useState('onboarding');
 
-  // Gamification HUD State
-  const [streak, setStreak] = useState(5);
-  const [xp, setXp] = useState(65);
-  const [chillMode, setChillMode] = useState(false);
-  const [hearts, setHearts] = useState(5);
+  // Auth & Cloud-Synced Gamification Progress State
+  const {
+    user,
+    syncStatus,
+    signOut,
+    xp,
+    streak,
+    hearts,
+    setHearts,
+    chillMode,
+    setChillMode,
+    norwegianLevel,
+    setNorwegianLevel,
+    glossary,
+    awardPracticeXp,
+    unlockGlossaryWords
+  } = useUserProgress(PRESET_PERSONAS[0].initialGlossary);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState('login');
   const [levelUpBanner, setLevelUpBanner] = useState(null);
 
   // Selected Persona & Custom Persona Modal
@@ -1379,9 +1467,6 @@ export default function App() {
   const [selectedTopic, setSelectedTopic] = useState(null);
 
   // Glossary Drawer State
-  const [glossary, setGlossary] = useState([
-    ...PRESET_PERSONAS[0].initialGlossary
-  ]);
   const [showGlossary, setShowGlossary] = useState(false);
   const [newGlossaryCount, setNewGlossaryCount] = useState(0);
 
@@ -1408,7 +1493,7 @@ export default function App() {
   const [talkingHeadStatus, setTalkingHeadStatus] = useState('idle'); // 'idle' | 'loading' | 'ready' | 'error'
   const [talkingHeadProgress, setTalkingHeadProgress] = useState(0);
   const [talkingHeadError, setTalkingHeadError] = useState('');
-  const [aiModel, setAiModel] = useState('gemini-2.5-flash');
+  const [aiModel, setAiModel] = useState('gemini-3.5-flash-lite');
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [defaultSubtitleMode, setDefaultSubtitleMode] = useState('dialect'); // 'dialect' | 'all' | 'hidden'
 
@@ -1484,6 +1569,28 @@ export default function App() {
     const progress = xp - currentLevelObj.minXp;
     return Math.min(100, Math.max(5, Math.round((progress / span) * 100)));
   }, [xp, currentLevelObj]);
+
+  const currentCefrLevel = useMemo(
+    () => CEFR_LEVELS.find((l) => l.code === norwegianLevel) || CEFR_LEVELS[1],
+    [norwegianLevel]
+  );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('meolingo_cefr_level', norwegianLevel);
+    } catch {}
+  }, [norwegianLevel]);
+
+  const getVideoCallPersonaForLevel = (persona, levelObj = currentCefrLevel) => {
+    if (!persona || !levelObj) return persona;
+    const baseStyle = persona.ttsStylePrompt || '';
+    return {
+      ...persona,
+      ttsStylePrompt: baseStyle
+        ? `${baseStyle} ${levelObj.voicePaceDirection}`
+        : levelObj.voicePaceDirection
+    };
+  };
 
   // Scroll to bottom of chat when new messages arrive
   useEffect(() => {
@@ -1836,7 +1943,7 @@ export default function App() {
     const dialectName = persona?.dialectName || 'Stavangersk';
     const personaName = persona?.name || 'Sander';
     const stylePrompt = persona?.ttsStylePrompt || '';
-    const cacheKey = `${chosenVoice}:${dialectName}:${text}`;
+    const cacheKey = `${chosenVoice}:${dialectName}:${stylePrompt.slice(-60)}:${text}`;
     if (ttsCacheRef.current.has(cacheKey)) {
       return ttsCacheRef.current.get(cacheKey);
     }
@@ -2311,12 +2418,141 @@ export default function App() {
     }
   };
 
+  const GEMINI_TEXT_MODELS = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-3.8-flash',
+    'gemini-3.6-flash',
+    'gemini-3.5-flash'
+  ];
+
+  const callGeminiTextJson = async (payload, preferredModel = aiModel) => {
+    const apiKey = userApiKey.trim();
+    if (!apiKey) {
+      throw new Error('No Gemini API key configured');
+    }
+
+    const candidates = [
+      preferredModel,
+      ...GEMINI_TEXT_MODELS.filter((m) => m !== preferredModel)
+    ].filter(Boolean);
+
+    let lastError = 'All Gemini text models failed';
+    for (const model of candidates) {
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        lastError = `${model}: HTTP ${res.status}`;
+        if ([404, 429, 500, 503].includes(res.status)) continue;
+        throw new Error(lastError);
+      }
+
+      const data = await res.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!raw) {
+        lastError = `${model}: empty text response`;
+        continue;
+      }
+      return JSON.parse(raw);
+    }
+
+    throw new Error(lastError);
+  };
+
+  const generateLevelAdaptedOpening = async (persona, topic, levelObj) => {
+    const apiKey = userApiKey.trim();
+    if (!apiKey) {
+      return {
+        openingDialect: topic.openingDialect,
+        openingEnglish: topic.openingEnglish,
+        hints: topic.hints || []
+      };
+    }
+
+    try {
+      const parsed = await callGeminiTextJson({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `You are ${persona.name} (${persona.age}), ${persona.job} from ${persona.city}, Norway, starting a live video call about "${topic.title} - ${topic.subtitle}".
+Write a fresh opening greeting in Norwegian (${persona.dialectName} dialect) STRICTLY adapted to CEFR level ${levelObj.code} (${levelObj.label}):
+${levelObj.llmInstruction}
+
+IMPORTANT:
+- For A1: Keep it VERY short and basic (e.g. 2 tiny sentences, 4-7 words each, A1 vocabulary only, easy yes/no or simple question).
+- For A2: Keep it short and clear (2 simple everyday sentences, familiar words).
+- For B1: Natural everyday conversation (2 sentences with light dialect).
+- For B2: Fluent, expressive dialect with idioms (2-3 sentences).
+- For C1: Rich, authentic native dialect, nuance, and humor (2-3 sentences).
+
+Return strict JSON with:
+- openingDialect: your opening spoken greeting in Norwegian tailored strictly to ${levelObj.code}.
+- openingEnglish: natural English translation of openingDialect.
+- hints: array of 3 objects [{ no, en }] with level-appropriate (${levelObj.code}) Norwegian replies the learner could say next.`
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              openingDialect: { type: 'STRING' },
+              openingEnglish: { type: 'STRING' },
+              hints: {
+                type: 'ARRAY',
+                items: {
+                  type: 'OBJECT',
+                  properties: {
+                    no: { type: 'STRING' },
+                    en: { type: 'STRING' }
+                  },
+                  required: ['no', 'en']
+                }
+              }
+            },
+            required: ['openingDialect', 'openingEnglish', 'hints']
+          }
+        }
+      });
+
+      if (parsed?.openingDialect) {
+        return {
+          openingDialect: parsed.openingDialect,
+          openingEnglish: parsed.openingEnglish || topic.openingEnglish,
+          hints: parsed.hints?.length ? parsed.hints : topic.hints || []
+        };
+      }
+    } catch (err) {
+      console.warn('[MeoLingo] Level-adapted opening failed, using fallback:', err);
+    }
+
+    return {
+      openingDialect: topic.openingDialect,
+      openingEnglish: topic.openingEnglish,
+      hints: topic.hints || []
+    };
+  };
+
   const startLiveVideoCall = async (personaOverride = null, topicOverride = null) => {
     ensureAudioContext();
     stopSpeaking();
     cleanupLiveCallSession();
 
     const activePersona = personaOverride?.id ? personaOverride : selectedPersona;
+    const activeLevel = currentCefrLevel;
+    const pacedPersona = getVideoCallPersonaForLevel(activePersona, activeLevel);
+    const effectiveRate = Number(
+      Math.max(0.7, Math.min(1.15, playbackSpeed * activeLevel.paceRate)).toFixed(2)
+    );
     const personaTopics = activePersona.topics || PRESET_PERSONAS[0].topics;
     const matchingSelectedTopic =
       selectedTopic && personaTopics.some((t) => t.id === selectedTopic.id)
@@ -2329,11 +2565,12 @@ export default function App() {
 
     setSelectedPersona(activePersona);
     setSelectedTopic(activeTopic);
-    setCurrentHints(activeTopic.hints || []);
+    setCurrentHints([]);
 
-    setLiveAiCaption(activeTopic.openingDialect);
-    setLiveAiTranslation(activeTopic.openingEnglish);
+    setLiveAiCaption('');
+    setLiveAiTranslation('');
     setLiveUserCaption('');
+    setIsGenerating(true);
     setStep('videocall');
     setLiveModeStatus('connecting');
 
@@ -2419,7 +2656,11 @@ export default function App() {
                 systemInstruction: {
                   parts: [
                     {
-                      text: `Du er ${activePersona.name} (${activePersona.age}), ${activePersona.job} fra ${activePersona.city}. Du er i en ekte videosamtale (FaceTime) med en som lærer norsk. Snakk alltid naturlig og varmt på ekte ${activePersona.dialectName} dialekt (${(activePersona.signatureWords || []).join(', ')}). Hold svarene korte (1-3 setninger) som i en ekte samtale, og avslutt alltid med et hyggelig oppfølgingsspørsmål.`
+                      text: `Du er ${activePersona.name} (${activePersona.age}), ${activePersona.job} fra ${activePersona.city}. Du er i en ekte videosamtale (FaceTime) med en som lærer norsk på CEFR-nivå ${activeLevel.code} (${activeLevel.label}).
+Tilpass både språkkompleksitet og taletempo strengt til nivå ${activeLevel.code}:
+- Kompleksitet: ${activeLevel.llmInstruction}
+- Tempo og stemme: ${activeLevel.voicePaceDirection}
+Snakk naturlig og varmt på ${activePersona.dialectName} dialekt (${(activePersona.signatureWords || []).join(', ')}), tilpasset ${activeLevel.code}-nivået. Avslutt alltid med et hyggelig oppfølgingsspørsmål som passer nivå ${activeLevel.code}.`
                     }
                   ]
                 }
@@ -2467,6 +2708,7 @@ export default function App() {
           };
 
           setLiveModeStatus('connected');
+          setIsGenerating(false);
           setIsListening(true);
           const source = inputAudioContext.createMediaStreamSource(micStream);
           const recorder = new AudioWorkletNode(
@@ -2480,9 +2722,9 @@ export default function App() {
           source.connect(recorder);
           recorder.connect(inputAudioContext.destination);
 
-          // Prompt persona to greet immediately in dialect
+          // Prompt persona to greet immediately at the learner's selected CEFR level
           sessionAdapter.sendRealtimeInput({
-            text: `Start videosamtalen på ekte ${activePersona.dialectName} dialekt med denne åpningen: "${activeTopic.openingDialect}"`
+            text: `Start videosamtalen på ${activePersona.dialectName} dialekt tilpasset CEFR-nivå ${activeLevel.code} (${activeLevel.label}). Tema: "${activeTopic.title}". Tilpass lengde, ordforråd og taletempo til nivå ${activeLevel.code}.`
           });
 
           resolve(sessionAdapter);
@@ -2511,7 +2753,7 @@ export default function App() {
           }
           if (message.serverContent?.turnComplete) {
             if (currentInTranscript.trim()) {
-              setXp((x) => x + 15);
+              awardPracticeXp(15);
             }
             currentInTranscript = '';
             currentOutTranscript = '';
@@ -2600,30 +2842,41 @@ export default function App() {
       liveSessionPromiseRef.current = sessionPromise;
       await sessionPromise;
     } catch (err) {
-      // Seamless instant video call fallback with TalkingHead 3D lip sync
+      // Seamless video call fallback with TalkingHead 3D lip sync + CEFR level adaptation
       setLiveModeStatus('fallback');
       const ctx = ensureAudioContext();
+      const adapted = await generateLevelAdaptedOpening(
+        activePersona,
+        activeTopic,
+        activeLevel
+      );
+      setIsGenerating(false);
+      setLiveAiCaption(adapted.openingDialect);
+      setLiveAiTranslation(adapted.openingEnglish);
+      if (adapted.hints?.length) {
+        setCurrentHints(adapted.hints);
+      }
       // Warm up Gemini TTS audio in parallel while TalkingHead finishes mounting
       if (ctx && userApiKey.trim()) {
         fetchGeminiTtsAudioBuffer(
-          activeTopic.openingDialect,
-          activePersona,
+          adapted.openingDialect,
+          pacedPersona,
           ctx
         ).catch(() => {});
       }
       if (talkingHeadReadyRef.current) {
         speakNorwegianText(
-          activeTopic.openingDialect,
+          adapted.openingDialect,
           'videocall-init',
-          playbackSpeed,
-          activePersona
+          effectiveRate,
+          pacedPersona
         );
       } else {
         pendingVideoGreetingRef.current = {
-          text: activeTopic.openingDialect,
+          text: adapted.openingDialect,
           messageId: 'videocall-init',
-          speed: playbackSpeed,
-          persona: activePersona
+          speed: effectiveRate,
+          persona: pacedPersona
         };
       }
     }
@@ -2645,7 +2898,7 @@ export default function App() {
       liveSessionPromiseRef.current.then((session) => {
         session.sendRealtimeInput({ text: trimmed });
       });
-      setXp((x) => x + 15);
+      awardPracticeXp(15);
       setIsGenerating(false);
       return;
     }
@@ -2662,20 +2915,15 @@ export default function App() {
       );
     }
 
-    setXp((x) => x + (result.xpEarned || 20));
+    awardPracticeXp(result.xpEarned || 20);
     setTurnCount((c) => c + 1);
     setLiveAiCaption(result.personaReply);
     setLiveAiTranslation(result.personaReplyTranslation);
 
     if (result.unlockedSlang && result.unlockedSlang.word) {
-      setGlossary((prev) => {
-        const exists = prev.some(
-          (item) =>
-            item.word.toLowerCase() === result.unlockedSlang.word.toLowerCase()
-        );
-        if (exists) return prev;
-        setNewGlossaryCount((c) => c + 1);
-        return [result.unlockedSlang, ...prev];
+      unlockGlossaryWords(result.unlockedSlang, {
+        prepend: true,
+        onNewCount: (n) => setNewGlossaryCount((c) => c + n)
       });
     }
 
@@ -2684,11 +2932,21 @@ export default function App() {
     }
 
     setIsGenerating(false);
+    const pacedPersona = getVideoCallPersonaForLevel(
+      selectedPersona,
+      currentCefrLevel
+    );
+    const effectiveRate = Number(
+      Math.max(
+        0.7,
+        Math.min(1.15, playbackSpeed * currentCefrLevel.paceRate)
+      ).toFixed(2)
+    );
     speakNorwegianText(
       result.personaReply,
       `videocall-${Date.now()}`,
-      1.0,
-      selectedPersona
+      effectiveRate,
+      pacedPersona
     );
   };
 
@@ -2774,16 +3032,7 @@ export default function App() {
     stopSpeaking();
     setSelectedPersona(persona);
     setSelectedTopic(null);
-    setGlossary((prev) => {
-      const existingWords = new Set(prev.map((g) => g.word.toLowerCase()));
-      const merged = [...prev];
-      (persona.initialGlossary || []).forEach((item) => {
-        if (!existingWords.has(item.word.toLowerCase())) {
-          merged.push(item);
-        }
-      });
-      return merged;
-    });
+    unlockGlossaryWords(persona.initialGlossary || []);
     setStep('icebreaker');
   };
 
@@ -2866,17 +3115,16 @@ export default function App() {
   // 8. GEMINI API + FALLBACK CONVERSATION ENGINE
   // ==========================================
   const callGeminiRoleplayEngine = async (userMessage) => {
-    const apiKey = userApiKey.trim() || '';
-    const modelToUse = userApiKey.trim() ? aiModel : 'gemini-3-flash-preview';
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelToUse}:generateContent?key=${apiKey}`;
-
     const systemPrompt = `You are "${selectedPersona.name}", a ${selectedPersona.age}-year-old ${selectedPersona.job} from ${selectedPersona.city}, Norway.
 You speak authentic ${selectedPersona.dialectName} dialect with a "${selectedPersona.vibe}" personality.
 Signature dialect words you naturally use: ${(selectedPersona.signatureWords || []).join(', ')}.
 Current conversation topic: "${selectedTopic?.title} - ${selectedTopic?.subtitle}".
 
+IMPORTANT — Learner's target Norwegian proficiency level: ${currentCefrLevel.code} (${currentCefrLevel.label}).
+${currentCefrLevel.llmInstruction}
+
 The user is learning Norwegian and just said: "${userMessage}".
-Evaluate their Norwegian message and respond in character.
+Evaluate their Norwegian message and respond in character, strictly matching the ${currentCefrLevel.code} complexity and pacing rules above.
 Return a strict JSON object with these properties:
 - score: integer from 0 to 100 evaluating grammar, vocabulary, and effort.
 - grammarCorrection: string showing the corrected Norwegian sentence (pay attention to V2 word order inversions, en/ei/et noun genders, and definite suffixes). If already perfect, repeat their sentence with proper punctuation.
@@ -2962,29 +3210,7 @@ Return a strict JSON object with these properties:
       }
     };
 
-    // Exponential backoff retry
-    const delays = [600, 1200];
-    for (let attempt = 0; attempt <= delays.length; attempt++) {
-      try {
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        const jsonText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (jsonText) {
-          return JSON.parse(jsonText);
-        }
-      } catch (err) {
-        if (attempt === delays.length) {
-          throw err;
-        }
-        await new Promise((r) => setTimeout(r, delays[attempt]));
-      }
-    }
-    throw new Error('Fallback to local engine');
+    return await callGeminiTextJson(payload);
   };
 
   const handleSendUserTurn = async (e) => {
@@ -3029,7 +3255,7 @@ Return a strict JSON object with these properties:
     const oldLevel = currentLevelObj.level;
     const gainedXp = Math.max(10, Math.min(30, result.xpEarned || 20));
     const nextXp = xp + gainedXp;
-    setXp(nextXp);
+    awardPracticeXp(gainedXp);
 
     const nextLevelObj =
       LEVELS.slice()
@@ -3049,15 +3275,9 @@ Return a strict JSON object with these properties:
 
     // Unlock new slang word in Dialect Glossary
     if (result.unlockedSlang && result.unlockedSlang.word) {
-      setGlossary((prev) => {
-        const exists = prev.some(
-          (item) =>
-            item.word.toLowerCase() ===
-            result.unlockedSlang.word.toLowerCase()
-        );
-        if (exists) return prev;
-        setNewGlossaryCount((c) => c + 1);
-        return [result.unlockedSlang, ...prev];
+      unlockGlossaryWords(result.unlockedSlang, {
+        prepend: true,
+        onNewCount: (n) => setNewGlossaryCount((c) => c + n)
       });
     }
 
@@ -3156,347 +3376,777 @@ Return a strict JSON object with these properties:
   };
 
   // ==========================================
+  // ==========================================
   // 9. RENDER UI
   // ==========================================
+  const progressRingRadius = 34;
+  const progressRingCircumference = 2 * Math.PI * progressRingRadius;
+  const displayProgressPct = Math.max(8, Math.min(100, Math.round(levelProgressPct)));
+  const progressRingOffset =
+    progressRingCircumference * (1 - displayProgressPct / 100);
+
+  const scrollToLandingSection = (sectionId) => {
+    const el = document.getElementById(sectionId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-emerald-500/30">
+    <div className="min-h-screen bg-[#070e1c] text-slate-100 flex font-sans selection:bg-emerald-500/30">
       {/* ==========================================
-          PERSISTENT TOP GAMIFICATION HUD
+          LEFT NAVIGATION SIDEBAR (LANDING PAGE)
          ========================================== */}
-      <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md border-b-2 border-slate-800 px-3 sm:px-6 py-2.5 shadow-lg shadow-black/20">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
-          {/* Brand Logo & Back Navigation */}
-          <div className="flex items-center gap-2">
-            {step !== 'onboarding' && (
+      {step === 'onboarding' && (
+        <aside className="hidden lg:flex w-60 shrink-0 flex-col justify-between bg-[#0a1324] border-r border-slate-800/80 px-4 py-5 sticky top-0 h-screen">
+          <div className="space-y-6">
+            {/* Brand */}
+            <button
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              className="flex items-center gap-3 px-2 group text-left w-full"
+            >
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center text-slate-950 shadow-lg shadow-emerald-500/20 group-hover:brightness-110 transition-all shrink-0">
+                <MessageSquare className="w-5 h-5 fill-slate-950/20 stroke-[2.4]" />
+              </div>
+              <div className="leading-tight">
+                <span className="font-extrabold text-base tracking-tight text-white block">
+                  Speak
+                </span>
+                <span className="font-extrabold text-base tracking-tight text-white block">
+                  Norwegian!
+                </span>
+              </div>
+            </button>
+
+            {/* Primary Nav */}
+            <nav className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold text-sm transition-all"
+              >
+                <Home className="w-4 h-4 text-emerald-400" />
+                <span>Home</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => scrollToLandingSection('landing-progress')}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-all"
+              >
+                <BarChart3 className="w-4 h-4" />
+                <span>My Progress</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => scrollToLandingSection('landing-partners')}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-all"
+              >
+                <Play className="w-4 h-4" />
+                <span>Practice</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGlossary(true);
+                  setNewGlossaryCount(0);
+                }}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-all"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Grammar</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGlossary(true);
+                  setNewGlossaryCount(0);
+                }}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-all"
+              >
+                <Bookmark className="w-4 h-4" />
+                <span>Vocabulary</span>
+                {glossary.length > 0 && (
+                  <span className="ml-auto text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-slate-800 text-slate-300">
+                    {glossary.length}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowSettings(true)}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-all"
+              >
+                <Settings className="w-4 h-4" />
+                <span>Settings</span>
+              </button>
+            </nav>
+          </div>
+
+          {/* Bottom Confidence Card */}
+          <div className="rounded-2xl bg-gradient-to-b from-[#111f38] to-[#0c1629] border border-slate-700/60 p-4 relative overflow-hidden">
+            <div className="relative z-10 space-y-2.5">
+              <div className="text-xl leading-none">🇳🇴</div>
+              <p className="text-sm font-bold text-white leading-snug">
+                Learn Norwegian with confidence!
+              </p>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Practice authentic dialects with synced live subtitles & instant coaching.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  const firstPersona = PRESET_PERSONAS[0];
+                  startLiveVideoCall(firstPersona, firstPersona.topics[0]);
+                }}
+                className="w-full mt-1 py-2 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
+              >
+                <Video className="w-3.5 h-3.5" />
+                <span>Quick Video Call</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+      )}
+
+      {/* Right Column: Top HUD + Main Content */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* ==========================================
+            PERSISTENT TOP GAMIFICATION HUD
+           ========================================== */}
+        <header className="sticky top-0 z-30 bg-[#0a1324]/90 backdrop-blur-md border-b border-slate-800/80 px-4 sm:px-6 py-3">
+          <div
+            className={`${
+              step === 'onboarding' ? 'max-w-[1220px]' : 'max-w-5xl'
+            } mx-auto flex items-center justify-between gap-2 sm:gap-4`}
+          >
+            {/* Left: Back/Brand (or Voice & Subtitles Pill on Landing Desktop) */}
+            <div className="flex items-center gap-2.5">
+              {step !== 'onboarding' && (
+                <button
+                  onClick={() => {
+                    stopSpeaking();
+                    if (step === 'videocall') cleanupLiveCallSession();
+                    setStep(
+                      step === 'videocall' || step === 'chat'
+                        ? 'icebreaker'
+                        : 'onboarding'
+                    );
+                  }}
+                  className="p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/70 transition-all text-slate-200"
+                  title="Back"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+
+              {/* Brand button: shown on non-onboarding steps or mobile/tablet */}
               <button
                 onClick={() => {
                   stopSpeaking();
                   if (step === 'videocall') cleanupLiveCallSession();
-                  setStep(
-                    step === 'videocall' || step === 'chat'
-                      ? 'icebreaker'
-                      : 'onboarding'
-                  );
+                  setStep('onboarding');
                 }}
-                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 border-b-4 border-slate-950 active:border-b-0 active:translate-y-1 transition-all text-slate-200"
-                title="Back"
+                className={`${
+                  step === 'onboarding' ? 'flex lg:hidden' : 'flex'
+                } items-center gap-2.5 group text-left`}
               >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-            )}
-
-            <button
-              onClick={() => {
-                stopSpeaking();
-                if (step === 'videocall') cleanupLiveCallSession();
-                setStep('onboarding');
-              }}
-              className="flex items-center gap-2.5 group text-left"
-            >
-              <div className="w-10 h-10 rounded-2xl bg-emerald-500 border-b-4 border-emerald-700 flex items-center justify-center text-white font-black text-xl shadow-sm group-hover:bg-emerald-400 transition-colors">
-                🇳🇴
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-extrabold text-lg sm:text-xl tracking-tight text-white">
-                    Speak Norwegian!
-                  </span>
-                  <span className="hidden md:inline-flex items-center px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 rounded-full border border-emerald-500/40">
-                    Voice & Subtitles
-                  </span>
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center text-slate-950 font-black text-base shadow-sm group-hover:brightness-110 transition-all">
+                  🇳🇴
                 </div>
-                <p className="text-xs text-slate-400 hidden sm:block">
-                  1-on-1 Norwegian dialect roleplay
-                </p>
-              </div>
-            </button>
-          </div>
-
-          {/* Center Gamification Stats: Streak, XP Level Bar, Hearts */}
-          <div className="flex items-center gap-2 sm:gap-4">
-            {/* Daily Streak */}
-            <div
-              className="flex items-center gap-1.5 bg-orange-500/15 border-2 border-orange-500/40 border-b-4 px-2.5 py-1 rounded-2xl"
-              title="Daily streak"
-            >
-              <Flame className="w-5 h-5 text-orange-400 fill-orange-400 animate-pulse" />
-              <span className="font-extrabold text-orange-300 text-sm sm:text-base">
-                {streak}
-              </span>
-            </div>
-
-            {/* XP Progress & Current Level */}
-            <div className="hidden sm:flex flex-col min-w-[165px] md:min-w-[210px] bg-slate-800/90 border-2 border-slate-700 px-3 py-1 rounded-2xl">
-              <div className="flex items-center justify-between text-xs font-extrabold mb-1">
-                <span className="text-emerald-300 flex items-center gap-1">
-                  <Award className="w-3.5 h-3.5 text-emerald-400" />
-                  Level {currentLevelObj.level}:{' '}
-                  {LEVEL_TITLES_EN[currentLevelObj.level] || currentLevelObj.title}
+                <span className="font-extrabold text-base sm:text-lg tracking-tight text-white">
+                  Speak Norwegian!
                 </span>
-                <span className="text-slate-400">{xp} XP</span>
-              </div>
-              <div className="w-full h-2.5 bg-slate-700 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-emerald-400 to-emerald-500 rounded-full transition-all duration-500"
-                  style={{ width: `${levelProgressPct}%` }}
-                />
+              </button>
+
+              {/* Voice & Subtitles badge */}
+              <div className="hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/70 border border-slate-700/70 text-slate-300 text-[11px] font-bold uppercase tracking-wider">
+                <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Voice & Subtitles</span>
               </div>
             </div>
 
-            {/* Hearts / Chill Mode Toggle */}
-            <button
-              onClick={() => {
-                setChillMode((prev) => !prev);
-                setHearts(5);
-              }}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-2xl border-2 border-b-4 active:border-b-2 active:translate-y-0.5 transition-all ${
-                chillMode
-                  ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                  : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-              }`}
-              title={
-                chillMode
-                  ? 'Chill Mode (Unlimited hearts) – Click for Challenge Mode'
-                  : 'Challenge Mode – Click for Chill Mode'
-              }
-            >
-              <Heart
-                className={`w-5 h-5 ${
-                  chillMode
-                    ? 'text-sky-400 fill-sky-400'
-                    : 'text-rose-400 fill-rose-400'
-                }`}
-              />
-              {chillMode ? (
-                <div className="flex items-center gap-1">
-                  <InfinityIcon className="w-4 h-4 font-bold" />
-                  <span className="hidden lg:inline text-xs font-bold">
-                    Chill
+            {/* Right / Center Gamification Pills & Actions */}
+            <div className="flex items-center gap-2 sm:gap-3">
+              {/* Daily Streak */}
+              <div
+                className="flex items-center gap-1.5 bg-slate-800/80 border border-slate-700/80 px-3 py-1.5 rounded-full"
+                title="Daily streak"
+              >
+                <Flame className="w-4 h-4 text-orange-400 fill-orange-400" />
+                <span className="font-bold text-slate-100 text-xs sm:text-sm">
+                  {streak}
+                </span>
+              </div>
+
+              {/* XP Progress & Current Level */}
+              <div className="hidden sm:flex items-center gap-3 bg-slate-800/80 border border-slate-700/80 px-3.5 py-1.5 rounded-full">
+                <div className="flex flex-col min-w-[120px] md:min-w-[145px]">
+                  <span className="text-[11px] font-bold text-slate-200 leading-none mb-1">
+                    Level {currentLevelObj.level}:{' '}
+                    {LEVEL_TITLES_EN[currentLevelObj.level] || currentLevelObj.title}
                   </span>
+                  <div className="w-full h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-400 to-teal-400 rounded-full transition-all duration-500"
+                      style={{ width: `${levelProgressPct}%` }}
+                    />
+                  </div>
+                </div>
+                <span className="text-xs font-bold text-slate-300 whitespace-nowrap">
+                  {xp} XP
+                </span>
+              </div>
+
+              {/* Hearts / Chill Mode Toggle */}
+              <button
+                onClick={() => {
+                  setChillMode((prev) => !prev);
+                  setHearts(5);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border transition-all ${
+                  chillMode
+                    ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                    : 'bg-slate-800/80 border-slate-700/80 text-slate-100 hover:border-rose-500/50'
+                }`}
+                title={
+                  chillMode
+                    ? 'Chill Mode (Unlimited hearts) – Click for Challenge Mode'
+                    : 'Challenge Mode – Click for Chill Mode'
+                }
+              >
+                <Heart
+                  className={`w-4 h-4 ${
+                    chillMode
+                      ? 'text-sky-400 fill-sky-400'
+                      : 'text-rose-500 fill-rose-500'
+                  }`}
+                />
+                {chillMode ? (
+                  <div className="flex items-center gap-1">
+                    <InfinityIcon className="w-3.5 h-3.5 font-bold" />
+                    <span className="hidden xl:inline text-xs font-bold">
+                      Chill
+                    </span>
+                  </div>
+                ) : (
+                  <span className="font-bold text-xs sm:text-sm">
+                    {hearts}
+                  </span>
+                )}
+              </button>
+
+              {/* Open Glossary CTA */}
+              <button
+                onClick={() => {
+                  setShowGlossary(true);
+                  setNewGlossaryCount(0);
+                }}
+                className="relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-md shadow-amber-500/20 transition-all"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span className="hidden md:inline">Open Glossary</span>
+                <span className="bg-amber-950/15 px-1.5 py-0.5 rounded-full text-[11px] font-black">
+                  {glossary.length}
+                </span>
+                {newGlossaryCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow animate-bounce">
+                    +{newGlossaryCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                onClick={() => setShowSettings(true)}
+                className="p-2 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition-all"
+                title="Settings & Gemini API Key"
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+
+              {/* Account / Auth Button */}
+              {user ? (
+                <div className="flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-full bg-slate-800/90 border border-emerald-500/35">
+                  <Cloud
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      syncStatus === 'error'
+                        ? 'text-rose-400'
+                        : syncStatus === 'saving' || syncStatus === 'loading'
+                          ? 'text-amber-300 animate-pulse'
+                          : 'text-emerald-400'
+                    }`}
+                    title={
+                      syncStatus === 'error'
+                        ? 'Cloud sync error'
+                        : syncStatus === 'saving'
+                          ? 'Saving progress...'
+                          : 'Progress synced to cloud'
+                    }
+                  />
+                  <span className="hidden lg:inline text-xs font-bold text-slate-200 max-w-[110px] truncate">
+                    {user.user_metadata?.display_name ||
+                      user.user_metadata?.full_name ||
+                      user.email?.split('@')[0]}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={signOut}
+                    className="p-1.5 rounded-full hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+                    title="Log out"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               ) : (
-                <span className="font-extrabold text-sm sm:text-base">
-                  {hearts}
-                </span>
-              )}
-            </button>
-          </div>
-
-          {/* Right Action Buttons: Dialect Glossary Drawer & Settings */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                setShowGlossary(true);
-                setNewGlossaryCount(0);
-              }}
-              className="relative flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm border-b-4 border-amber-600 active:border-b-0 active:translate-y-1 transition-all"
-            >
-              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
-              <span className="hidden md:inline">Dialect Glossary</span>
-              <span className="bg-amber-900/15 px-1.5 py-0.5 rounded-lg text-xs">
-                {glossary.length}
-              </span>
-              {newGlossaryCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center shadow animate-bounce">
-                  +{newGlossaryCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => setShowSettings(true)}
-              className="p-2 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 border-b-4 border-slate-950 active:border-b-0 active:translate-y-1 transition-all"
-              title="Settings & Gemini API Key"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile XP Bar */}
-        <div className="sm:hidden mt-2 flex items-center gap-2 px-1">
-          <span className="text-[11px] font-extrabold text-emerald-300 whitespace-nowrap">
-            Level {currentLevelObj.level}:{' '}
-            {LEVEL_TITLES_EN[currentLevelObj.level] || currentLevelObj.title}
-          </span>
-          <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-              style={{ width: `${levelProgressPct}%` }}
-            />
-          </div>
-          <span className="text-[11px] font-bold text-slate-400">{xp} XP</span>
-        </div>
-      </header>
-
-      {/* Level Up Celebration Toast */}
-      {levelUpBanner && (
-        <div className="bg-emerald-500 text-white font-extrabold text-center py-2.5 px-4 shadow-md flex items-center justify-center gap-2 animate-bounce">
-          <Sparkles className="w-5 h-5" />
-          <span>{levelUpBanner}</span>
-        </div>
-      )}
-
-      {/* ==========================================
-          MAIN CONTENT AREA
-         ========================================== */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 py-6 flex flex-col">
-        {/* ==========================================
-            STEP 1: PERSONA & DIALECT BUILDER (ONBOARDING)
-           ========================================== */}
-        {step === 'onboarding' && (
-          <div className="space-y-8 animate-fadeIn">
-            {/* Hero Banner */}
-            <div className="bg-slate-900 rounded-3xl border-2 border-slate-800 border-b-4 p-6 sm:p-8 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl shadow-black/30">
-              <div className="space-y-3 max-w-xl">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-extrabold text-xs uppercase tracking-wide">
-                  <Volume2 className="w-4 h-4" />
-                  Step 1: Choose conversation partner & dialect
-                </div>
-                <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight">
-                  Learn real spoken Norwegian with{' '}
-                  <span className="text-emerald-400 underline decoration-wavy decoration-amber-400">
-                    live subtitles!
-                  </span>
-                </h1>
-                <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
-                  In Norway, people speak local dialects in everyday life. Pick a
-                  local character, hear authentic pronunciation with synced
-                  subtitles, and get instant grammar and dialect coaching on every
-                  reply!
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row md:flex-col gap-3 w-full md:w-auto shrink-0">
                 <button
-                  onClick={() => setShowCustomBuilder(true)}
-                  className="flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white font-extrabold text-sm border-b-4 border-indigo-700 active:border-b-0 active:translate-y-1 transition-all shadow-sm"
+                  type="button"
+                  onClick={() => {
+                    setAuthModalMode('login');
+                    setShowAuthModal(true);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-300 font-bold text-xs sm:text-sm transition-all"
                 >
-                  <UserPlus className="w-5 h-5" />
-                  Build your own character
+                  <LogIn className="w-3.5 h-3.5" />
+                  <span>Log in</span>
                 </button>
-                <button
-                  onClick={() => setShowSettings(true)}
-                  className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border-b-4 border-slate-950 active:border-b-0 active:translate-y-1 transition-all"
-                >
-                  <Key className="w-4 h-4 text-amber-400" />
-                  {userApiKey
-                    ? 'Gemini API key active'
-                    : 'Connect your own API key (Optional)'}
-                </button>
-              </div>
+              )}
             </div>
+          </div>
 
-            {/* Preset Character Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {PRESET_PERSONAS.map((persona) => {
-                const enCopy = LANDING_PERSONA_EN[persona.id];
-                return (
-                  <div
-                    key={persona.id}
-                    className="bg-slate-900 rounded-3xl border-2 border-slate-800 border-b-4 p-6 flex flex-col justify-between hover:border-emerald-500/70 transition-all group shadow-xl shadow-black/25"
-                  >
-                    <div>
-                      {/* Card Header */}
-                      <div className="flex items-start justify-between gap-4 mb-4">
-                        <div className="flex items-center gap-4">
+          {/* Mobile XP Bar */}
+          <div className="sm:hidden mt-2.5 flex items-center gap-2 px-1">
+            <span className="text-[11px] font-bold text-emerald-300 whitespace-nowrap">
+              Level {currentLevelObj.level}:{' '}
+              {LEVEL_TITLES_EN[currentLevelObj.level] || currentLevelObj.title}
+            </span>
+            <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-emerald-400 rounded-full transition-all duration-500"
+                style={{ width: `${levelProgressPct}%` }}
+              />
+            </div>
+            <span className="text-[11px] font-bold text-slate-400">{xp} XP</span>
+          </div>
+        </header>
+
+        {/* Level Up Celebration Toast */}
+        {levelUpBanner && (
+          <div className="bg-emerald-500 text-white font-extrabold text-center py-2.5 px-4 shadow-md flex items-center justify-center gap-2 animate-bounce">
+            <Sparkles className="w-5 h-5" />
+            <span>{levelUpBanner}</span>
+          </div>
+        )}
+
+        {/* ==========================================
+            MAIN CONTENT AREA
+           ========================================== */}
+        <main
+          className={`flex-1 ${
+            step === 'onboarding' ? 'max-w-[1220px]' : 'max-w-5xl'
+          } w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 flex flex-col`}
+        >
+          {/* ==========================================
+              STEP 1: PERSONA & DIALECT BUILDER (ONBOARDING)
+             ========================================== */}
+          {step === 'onboarding' && (
+            <div className="space-y-6 animate-fadeIn">
+              {/* Hero Banner with Norwegian Fjord Illustration */}
+              <section className="relative rounded-3xl border border-slate-700/70 overflow-hidden shadow-2xl shadow-black/40 min-h-[250px] sm:min-h-[275px] flex items-center bg-[#0c172b]">
+                {/* Scenic Fjord Backdrop */}
+                <div className="absolute inset-0">
+                  <NorwegianFjordBackdrop />
+                </div>
+
+                {/* Top-Right API Status Pill */}
+                <button
+                  type="button"
+                  onClick={() => setShowSettings(true)}
+                  className="absolute top-4 right-4 z-20 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-950/75 hover:bg-slate-900/90 backdrop-blur-md border border-slate-600/60 text-xs font-semibold text-slate-200 shadow-lg transition-all"
+                >
+                  <Key className="w-3.5 h-3.5 text-amber-400" />
+                  <span>
+                    {userApiKey ? 'Gemini API key active' : 'Connect API key'}
+                  </span>
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      userApiKey
+                        ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
+                        : 'bg-amber-400'
+                    }`}
+                  />
+                </button>
+
+                {/* Hero Copy & CTA */}
+                <div className="relative z-10 p-6 sm:p-8 md:p-10 max-w-xl space-y-4">
+                  <h1 className="text-3xl sm:text-[2.35rem] font-extrabold text-white tracking-tight leading-[1.12]">
+                    Learn real spoken
+                    <br />
+                    Norwegian{' '}
+                    <span className="text-emerald-400">
+                      with live subtitles!
+                    </span>
+                  </h1>
+                  <p className="text-slate-300/95 text-sm sm:text-[15px] leading-relaxed max-w-md">
+                    In Norway, people speak local dialects in everyday life. Pick
+                    a local character, hear authentic pronunciation with synced
+                    subtitles, and get instant grammar help!
+                  </p>
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => scrollToLandingSection('landing-partners')}
+                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/30 transition-all active:scale-[0.98]"
+                    >
+                      <Play className="w-4 h-4 fill-slate-950" />
+                      <span>Start Learning</span>
+                      <ChevronRight className="w-4 h-4 -ml-1" />
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              {/* Norwegian CEFR Proficiency Level Selector (A1 - C1) */}
+              <section
+                id="landing-levels"
+                className="rounded-3xl bg-[#0c1629]/90 border border-slate-800/90 p-5 shadow-xl shadow-black/25 space-y-4"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-white">
+                      <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                      <span>Your Norwegian Level</span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-400">
+                      Adapts conversation complexity, vocabulary, and speaking pace in Video Call.
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 text-xs font-semibold self-start sm:self-auto whitespace-nowrap">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <span>
+                      Selected: {currentCefrLevel.code} – {currentCefrLevel.paceLabel}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                  {CEFR_LEVELS.map((lvl) => {
+                    const active = norwegianLevel === lvl.code;
+                    return (
+                      <button
+                        key={lvl.code}
+                        type="button"
+                        onClick={() => setNorwegianLevel(lvl.code)}
+                        className={`relative rounded-2xl p-4 text-left transition-all overflow-hidden min-h-[104px] flex flex-col justify-between ${
+                          active
+                            ? 'bg-gradient-to-br from-emerald-500/25 via-emerald-600/15 to-teal-950/60 border-2 border-emerald-400 shadow-[0_0_24px_rgba(16,185,129,0.28)]'
+                            : 'bg-[#111e36]/90 border border-slate-700/60 hover:border-slate-500/80 hover:bg-[#14233f]'
+                        }`}
+                      >
+                        {/* Active top-right check badge */}
+                        {active && (
+                          <span className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-emerald-400 text-slate-950 flex items-center justify-center shadow">
+                            <CheckCircle2 className="w-4 h-4 stroke-[2.6]" />
+                          </span>
+                        )}
+
+                        <div className="relative z-10 pr-6">
                           <div
-                            className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${persona.avatarBg} flex items-center justify-center text-4xl shadow-md border-b-4 border-black/25`}
+                            className={`text-lg font-extrabold tracking-tight ${
+                              active ? 'text-white' : 'text-slate-100'
+                            }`}
                           >
-                            {persona.emoji}
+                            {lvl.code}
                           </div>
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h2 className="text-xl font-black text-white">
-                                {persona.name} ({persona.age})
-                              </h2>
-                              <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-slate-800 text-slate-300 border border-slate-700">
-                                {enCopy?.badge || persona.badge}
-                              </span>
-                            </div>
-                            <p className="text-sm font-bold text-slate-400">
-                              {enCopy?.job || persona.job} • {persona.city}
-                            </p>
-                            <div className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 font-extrabold text-xs border border-emerald-500/35">
-                              <Volume2 className="w-3.5 h-3.5" />
-                              Dialect: {enCopy?.dialectName || persona.dialectName}
-                            </div>
+                          <div
+                            className={`text-xs font-bold mt-0.5 ${
+                              active ? 'text-emerald-200' : 'text-slate-300'
+                            }`}
+                          >
+                            {lvl.label}
+                          </div>
+                          <div
+                            className={`text-[11px] mt-0.5 ${
+                              active ? 'text-emerald-100/85' : 'text-slate-400'
+                            }`}
+                          >
+                            {lvl.paceLabel}
                           </div>
                         </div>
 
-                        {/* Voice Sample Preview Button */}
-                        <button
-                          onClick={() =>
-                            speakNorwegianText(
-                              persona.topics[0].openingDialect,
-                              `preview-${persona.id}`,
-                              1.0,
-                              persona
-                            )
-                          }
-                          className={`p-2.5 rounded-2xl border-b-4 active:border-b-0 active:translate-y-1 transition-all shrink-0 ${
-                            activeAudioId === `preview-${persona.id}` &&
-                            isPlayingAudio
-                              ? 'bg-amber-400 border-amber-600 text-slate-950'
-                              : 'bg-slate-800 hover:bg-slate-700 border-slate-950 text-slate-200'
-                          }`}
-                          title="Play voice sample"
-                        >
-                          <Volume2 className="w-5 h-5" />
-                        </button>
+                        {/* Illustrated Norwegian landmark icon in bottom-right */}
+                        <div className="absolute right-2.5 bottom-2 pointer-events-none">
+                          <CefrLevelIcon code={lvl.code} active={active} />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Bottom Dashboard Grid: Character Cards + Right Progress/Quick Actions */}
+              <section
+                id="landing-partners"
+                className="grid grid-cols-1 xl:grid-cols-[1fr_1fr_275px] gap-5 items-stretch"
+              >
+                {/* Preset Character Cards (Crisp Light Cards) */}
+                {PRESET_PERSONAS.map((persona) => {
+                  const enCopy = LANDING_PERSONA_EN[persona.id];
+                  const isPreviewPlaying =
+                    activeAudioId === `preview-${persona.id}` && isPlayingAudio;
+                  return (
+                    <div
+                      key={persona.id}
+                      className="bg-[#f3f6fb] text-slate-900 rounded-3xl p-5 shadow-xl shadow-black/35 border border-white/70 flex flex-col justify-between gap-4 transition-transform duration-200 hover:-translate-y-0.5"
+                    >
+                      <div className="flex flex-col sm:flex-row gap-4">
+                        {/* Portrait */}
+                        <div className="w-full sm:w-32 h-44 sm:h-40 rounded-2xl overflow-hidden shrink-0 shadow-md bg-slate-200">
+                          <PersonaPortrait persona={persona} />
+                        </div>
+
+                        {/* Persona Details */}
+                        <div className="flex-1 min-w-0 flex flex-col">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Available now
+                              </span>
+                              <h2 className="text-xl font-extrabold text-slate-900 mt-1 leading-tight">
+                                {persona.name} ({persona.age})
+                              </h2>
+                              <p className="text-xs font-semibold text-slate-600 flex items-center gap-1 mt-0.5">
+                                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                <span className="truncate">
+                                  {enCopy?.job || persona.job} • {persona.city}
+                                </span>
+                              </p>
+                            </div>
+
+                            {/* Circular Voice Sample Preview Button */}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                speakNorwegianText(
+                                  persona.topics[0].openingDialect,
+                                  `preview-${persona.id}`,
+                                  1.0,
+                                  persona
+                                )
+                              }
+                              className={`w-9 h-9 rounded-full flex items-center justify-center transition-all shrink-0 ${
+                                isPreviewPlaying
+                                  ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-400/40'
+                                  : 'bg-slate-200/90 hover:bg-slate-300 text-slate-700'
+                              }`}
+                              title="Play voice sample"
+                            >
+                              <Volume2 className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          <p className="text-xs text-slate-600 leading-relaxed mt-2.5">
+                            {enCopy?.description || persona.description}
+                          </p>
+
+                          {/* Signature Dialect Words */}
+                          <div className="mt-3">
+                            <span className="text-[11px] font-bold text-slate-700 block mb-1.5">
+                              Signature dialect words:
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {persona.signatureWords.map((word) => (
+                                <span
+                                  key={word}
+                                  className="px-2 py-0.5 rounded-lg bg-slate-200/85 text-slate-700 text-[11px] font-bold"
+                                >
+                                  «{word}»
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
                       </div>
 
-                      <p className="text-sm text-slate-300 leading-relaxed mb-4">
-                        {enCopy?.description || persona.description}
-                      </p>
+                      {/* Select Persona & Video Call Buttons */}
+                      <div className="flex items-center gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectPersona(persona)}
+                          className="flex-1 py-2.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-sm shadow-md shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 active:scale-[0.98]"
+                        >
+                          <Play className="w-4 h-4 fill-white" />
+                          <span>Chat & Speak</span>
+                        </button>
 
-                      {/* Signature Dialect Words */}
-                      <div className="mb-5">
-                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 block mb-1.5">
-                          Signature dialect words:
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const defaultTopic =
+                              persona.topics?.[0] || PRESET_PERSONAS[0].topics[0];
+                            startLiveVideoCall(persona, defaultTopic);
+                          }}
+                          className="py-2.5 px-4 rounded-2xl bg-slate-200/90 hover:bg-slate-300 text-slate-800 font-bold text-sm transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
+                          title={`Start live video call with ${persona.name}`}
+                        >
+                          <Video className="w-4 h-4 text-slate-700" />
+                          <span>Video Call</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* Right Column: Your Progress, Streak Reward & Quick Actions */}
+                <div
+                  id="landing-progress"
+                  className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-4"
+                >
+                  {/* Your Progress Card */}
+                  <div className="rounded-3xl bg-[#0e1a30] border border-slate-700/60 p-4 flex flex-col justify-between shadow-xl shadow-black/25">
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <div className="flex items-center gap-2 text-sm font-bold text-white">
+                        <BarChart3 className="w-4 h-4 text-emerald-400" />
+                        <span>Your Progress</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowGlossary(true);
+                          setNewGlossaryCount(0);
+                        }}
+                        className="text-[11px] font-semibold text-sky-400 hover:text-sky-300 transition-colors"
+                      >
+                        Glossary →
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-4">
+                      {/* Circular Progress Ring */}
+                      <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
+                        <svg className="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+                          <circle
+                            cx="40"
+                            cy="40"
+                            r={progressRingRadius}
+                            fill="none"
+                            stroke="#1e293b"
+                            strokeWidth="7"
+                          />
+                          <circle
+                            cx="40"
+                            cy="40"
+                            r={progressRingRadius}
+                            fill="none"
+                            stroke="#10b981"
+                            strokeWidth="7"
+                            strokeLinecap="round"
+                            strokeDasharray={progressRingCircumference}
+                            strokeDashoffset={progressRingOffset}
+                            className="transition-all duration-500"
+                          />
+                        </svg>
+                        <span className="absolute text-base font-extrabold text-white">
+                          {displayProgressPct}%
                         </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {persona.signatureWords.map((word) => (
-                            <span
-                              key={word}
-                              className="px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/35 text-xs font-extrabold"
-                            >
-                              «{word}»
-                            </span>
-                          ))}
+                      </div>
+
+                      {/* Skill Checklist */}
+                      <div className="space-y-1.5 text-xs font-semibold text-slate-300">
+                        <div className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <span>Vocabulary ({glossary.length})</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <span>Grammar Coach</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <span>Speaking ({currentCefrLevel.code})</span>
                         </div>
                       </div>
                     </div>
 
-                    {/* Select Persona & Video Call Buttons */}
-                    <div className="flex items-center gap-2.5">
-                      <button
-                        onClick={() => handleSelectPersona(persona)}
-                        className="flex-1 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-sm sm:text-base border-b-4 border-emerald-700 active:border-b-0 active:translate-y-1 transition-all flex items-center justify-center gap-2 shadow-sm"
-                      >
-                        <span>Chat & Speak</span>
-                        <ChevronRight className="w-5 h-5" />
-                      </button>
+                    <div className="mt-3 pt-2.5 border-t border-slate-800/90 flex items-center justify-between text-xs">
+                      <span className="inline-flex items-center gap-1 text-slate-300 font-semibold">
+                        <Flame className="w-3.5 h-3.5 text-orange-400 fill-orange-400" />
+                        {xp} XP earned
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-bold text-[11px]">
+                        Lvl {currentLevelObj.level}
+                      </span>
+                    </div>
+                  </div>
 
+                  {/* Keep Going Streak Card */}
+                  <div className="rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 p-4 shadow-xl shadow-indigo-950/50 flex flex-col justify-between gap-3">
+                    <div className="flex items-start gap-2.5">
+                      <div className="w-9 h-9 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+                        <Trophy className="w-5 h-5 text-amber-300" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-extrabold text-white leading-tight">
+                          Keep going!
+                        </h3>
+                        <p className="text-xs text-indigo-100/90 mt-0.5">
+                          {streak > 0
+                            ? `You're on a ${streak}-day streak.`
+                            : 'Complete a turn today to start your streak!'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectPersona(PRESET_PERSONAS[0])}
+                      className="w-full py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center justify-center gap-1 transition-all"
+                    >
+                      <span>Continue practicing</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Quick Actions Card */}
+                  <div className="rounded-3xl bg-[#0e1a30] border border-slate-700/60 p-4 shadow-xl shadow-black/25">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
+                      Quick Actions
+                    </h3>
+                    <div className="space-y-1">
                       <button
+                        type="button"
                         onClick={() => {
-                          const defaultTopic =
-                            persona.topics?.[0] || PRESET_PERSONAS[0].topics[0];
-                          startLiveVideoCall(persona, defaultTopic);
+                          setShowGlossary(true);
+                          setNewGlossaryCount(0);
                         }}
-                        className="py-3.5 px-4 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white font-extrabold text-sm border-b-4 border-indigo-700 active:border-b-0 active:translate-y-1 transition-all flex items-center justify-center gap-1.5 shadow-sm"
-                        title={`Start live video call with ${persona.name}`}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all text-left"
                       >
-                        <Video className="w-5 h-5" />
-                        <span className="hidden sm:inline">Video Call</span>
+                        <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Open Glossary</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowSettings(true)}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all text-left"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-sky-400" />
+                        <span>Voice & API Settings</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => scrollToLandingSection('landing-levels')}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all text-left"
+                      >
+                        <Settings className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Adjust Level</span>
                       </button>
                     </div>
                   </div>
-                );
-              })}
+                </div>
+              </section>
             </div>
-          </div>
-        )}
+          )}
 
         {/* ==========================================
             STEP 2: MULTIPLE-CHOICE TOPIC STARTER (ICEBREAKER CARD)
@@ -4169,6 +4819,9 @@ Return a strict JSON object with these properties:
                     <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                       {selectedPersona.dialectName}
                     </span>
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                      {currentCefrLevel.code} • {currentCefrLevel.label}
+                    </span>
                   </div>
                   <p className="text-xs text-slate-400 flex items-center gap-2">
                     <span>
@@ -4329,8 +4982,16 @@ Return a strict JSON object with these properties:
                           speakNorwegianText(
                             liveAiCaption,
                             'videocall-replay',
-                            playbackSpeed,
-                            selectedPersona
+                            Number(
+                              Math.max(
+                                0.7,
+                                Math.min(1.15, playbackSpeed * currentCefrLevel.paceRate)
+                              ).toFixed(2)
+                            ),
+                            getVideoCallPersonaForLevel(
+                              selectedPersona,
+                              currentCefrLevel
+                            )
                           )
                         }
                         className="p-0.5 rounded bg-white/10 hover:bg-white/20 text-white"
@@ -4459,6 +5120,7 @@ Return a strict JSON object with these properties:
           </div>
         )}
       </main>
+      </div>
 
       {/* ==========================================
           DIALECT GLOSSARY DRAWER MODAL
@@ -4781,10 +5443,11 @@ Return a strict JSON object with these properties:
                     onChange={(e) => setAiModel(e.target.value)}
                     className="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 font-bold text-xs bg-white"
                   >
-                    <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                    <option value="gemini-3-flash-preview">
-                      gemini-3-flash-preview
-                    </option>
+                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast)</option>
+                    <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+                    <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+                    <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+                    <option value="gemini-3.5-flash">gemini-3.5-flash</option>
                   </select>
                 </div>
 
@@ -4813,6 +5476,14 @@ Return a strict JSON object with these properties:
             </button>
           </div>
         </div>
+      )}
+
+      {showAuthModal && (
+        <AuthModal
+          isOpen={showAuthModal}
+          onClose={() => setShowAuthModal(false)}
+          initialMode={authModalMode}
+        />
       )}
     </div>
   );
