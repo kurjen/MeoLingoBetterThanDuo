@@ -1989,9 +1989,10 @@ export default function App() {
         }
 
         const directModels = [
-          'gemini-3.8-flash-tts',
           'gemini-3.1-flash-tts-preview',
           'gemini-2.5-flash-preview-tts',
+          'gemini-2.5-pro-preview-tts',
+          'gemini-3.8-flash-tts',
           'gemini-3.8-flash-lite-tts'
         ];
 
@@ -2589,16 +2590,27 @@ Return strict JSON with:
     return promise;
   };
 
-  // Automatically pre-warm the active persona/topic opening while on landing or icebreaker
+  // Automatically pre-warm ALL preset personas (e.g. Sander & Marte) on landing, plus active selection on icebreaker
   useEffect(() => {
-    if (step !== 'onboarding' && step !== 'icebreaker') return;
-    const activePersona = selectedPersona || PRESET_PERSONAS[0];
-    const personaTopics = activePersona.topics || PRESET_PERSONAS[0].topics;
-    const activeTopic =
-      selectedTopic && personaTopics.some((t) => t.id === selectedTopic.id)
-        ? selectedTopic
-        : personaTopics[0];
-    prewarmVideoOpening(activePersona, activeTopic, currentCefrLevel);
+    if (step === 'onboarding') {
+      PRESET_PERSONAS.forEach((persona) => {
+        const defaultTopic = persona.topics?.[0];
+        if (defaultTopic) {
+          prewarmVideoOpening(persona, defaultTopic, currentCefrLevel);
+        }
+      });
+      return;
+    }
+
+    if (step === 'icebreaker') {
+      const activePersona = selectedPersona || PRESET_PERSONAS[0];
+      const personaTopics = activePersona.topics || PRESET_PERSONAS[0].topics;
+      const activeTopic =
+        selectedTopic && personaTopics.some((t) => t.id === selectedTopic.id)
+          ? selectedTopic
+          : personaTopics[0];
+      prewarmVideoOpening(activePersona, activeTopic, currentCefrLevel);
+    }
   }, [step, selectedPersona, selectedTopic, currentCefrLevel]);
 
   const startLiveVideoCall = async (personaOverride = null, topicOverride = null) => {
