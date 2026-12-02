@@ -3275,30 +3275,6 @@ Return a strict JSON object with these properties:
               </button>
             </nav>
           </div>
-
-          {/* Bottom Confidence Card */}
-          <div className="rounded-2xl bg-gradient-to-b from-[#111f38] to-[#0c1629] border border-slate-700/60 p-4 relative overflow-hidden">
-            <div className="relative z-10 space-y-2.5">
-              <div className="text-xl leading-none">🇳🇴</div>
-              <p className="text-sm font-bold text-white leading-snug">
-                Learn Norwegian with confidence!
-              </p>
-              <p className="text-[11px] text-slate-400 leading-relaxed">
-                Practice authentic dialects with synced live subtitles & instant coaching.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  const firstPersona = PRESET_PERSONAS[0];
-                  startLiveVideoCall(firstPersona, firstPersona.topics[0]);
-                }}
-                className="w-full mt-1 py-2 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
-              >
-                <Video className="w-3.5 h-3.5" />
-                <span>Quick Video Call</span>
-              </button>
-            </div>
-          </div>
         </aside>
       )}
 
