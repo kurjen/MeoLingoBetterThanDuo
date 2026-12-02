@@ -3560,17 +3560,6 @@ Return a strict JSON object with these properties:
                     a local character, hear authentic pronunciation with synced
                     subtitles, and get instant grammar help!
                   </p>
-                  <div className="pt-1">
-                    <button
-                      type="button"
-                      onClick={() => scrollToLandingSection('landing-partners')}
-                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/30 transition-all active:scale-[0.98]"
-                    >
-                      <Play className="w-4 h-4 fill-slate-950" />
-                      <span>Start Learning</span>
-                      <ChevronRight className="w-4 h-4 -ml-1" />
-                    </button>
-                  </div>
                 </div>
               </section>
 
