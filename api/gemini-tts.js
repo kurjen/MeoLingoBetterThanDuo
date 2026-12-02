@@ -8,18 +8,9 @@ const GEMINI_TTS_MODELS = [
   'gemini-3.8-flash-lite-tts',
 ]
 
-const TTS_CACHE_VERSION = 'v2-38flash'
+const TTS_CACHE_VERSION = 'v3-clean-text'
 const memoryCache = new Map()
 const MAX_CACHE_ENTRIES = 64
-
-function buildNaturalNorwegianPrompt({ text, stylePrompt, dialectName, personaName }) {
-  if (stylePrompt && stylePrompt.trim()) {
-    return `${stylePrompt.trim()}\n\nSpeak ONLY the following Norwegian line verbatim:\n${text}`
-  }
-  const dialectHint = dialectName ? ` in authentic ${dialectName} Norwegian dialect` : ' in authentic Norwegian'
-  const who = personaName ? ` as ${personaName}` : ''
-  return `Speak warmly, fluently, and conversationally${who}${dialectHint}, like chatting naturally with a friend over coffee. Use natural Norwegian intonation, phrasing, and relaxed connected speech—never robotic, stiff, or reading-aloud. Say ONLY the following line verbatim:\n${text}`
-}
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
@@ -71,7 +62,7 @@ export default async function handler(req, res) {
 
     const cacheKey = crypto
       .createHash('sha256')
-      .update(`${TTS_CACHE_VERSION}:${voiceName}:${dialectName}:${stylePrompt}:${text}`)
+      .update(`${TTS_CACHE_VERSION}:${voiceName}:${text}`)
       .digest('hex')
 
     if (memoryCache.has(cacheKey)) {
@@ -80,13 +71,6 @@ export default async function handler(req, res) {
       return
     }
 
-    const promptText = buildNaturalNorwegianPrompt({
-      text,
-      stylePrompt,
-      dialectName,
-      personaName,
-    })
-
     let lastError = 'All Gemini TTS models failed'
     for (const model of GEMINI_TTS_MODELS) {
       const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`
@@ -94,7 +78,7 @@ export default async function handler(req, res) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: promptText }] }],
+          contents: [{ parts: [{ text }] }],
           generationConfig: {
             responseModalities: ['AUDIO'],
             speechConfig: {

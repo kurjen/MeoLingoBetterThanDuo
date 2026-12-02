@@ -13,16 +13,7 @@ const GEMINI_TTS_MODELS = [
   'gemini-3.8-flash-lite-tts',
 ]
 
-const TTS_CACHE_VERSION = 'v2-38flash'
-
-function buildNaturalNorwegianPrompt({ text, stylePrompt, dialectName, personaName }) {
-  if (stylePrompt && stylePrompt.trim()) {
-    return `${stylePrompt.trim()}\n\nSpeak ONLY the following Norwegian line verbatim:\n${text}`
-  }
-  const dialectHint = dialectName ? ` in authentic ${dialectName} Norwegian dialect` : ' in authentic Norwegian'
-  const who = personaName ? ` as ${personaName}` : ''
-  return `Speak warmly, fluently, and conversationally${who}${dialectHint}, like chatting naturally with a friend over coffee. Use natural Norwegian intonation, phrasing, and relaxed connected speech—never robotic, stiff, or reading-aloud. Say ONLY the following line verbatim:\n${text}`
-}
+const TTS_CACHE_VERSION = 'v3-clean-text'
 
 function geminiTtsMiddleware(env) {
   const cacheDir = path.resolve(process.cwd(), '.tts-cache')
@@ -72,16 +63,9 @@ function geminiTtsMiddleware(env) {
             return
           }
 
-          const promptText = buildNaturalNorwegianPrompt({
-            text,
-            stylePrompt,
-            dialectName,
-            personaName,
-          })
-
           const cacheKey = crypto
             .createHash('sha256')
-            .update(`${TTS_CACHE_VERSION}:${voiceName}:${dialectName}:${stylePrompt}:${text}`)
+            .update(`${TTS_CACHE_VERSION}:${voiceName}:${text}`)
             .digest('hex')
           const cacheFile = path.join(cacheDir, `${cacheKey}.json`)
 
@@ -108,7 +92,7 @@ function geminiTtsMiddleware(env) {
                       {
                         parts: [
                           {
-                            text: promptText,
+                            text,
                           },
                         ],
                       },

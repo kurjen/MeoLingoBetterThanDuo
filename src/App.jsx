@@ -1534,6 +1534,8 @@ export default function App() {
   const activeSourceNodeRef = useRef(null);
   const fallbackCancelRef = useRef(null);
   const ttsCacheRef = useRef(new Map());
+  const rawTtsCacheRef = useRef(new Map());
+  const prewarmedOpeningsRef = useRef(new Map());
   const recognitionRef = useRef(null);
 
   // Video Call & Live WebSocket Refs
@@ -1937,108 +1939,126 @@ export default function App() {
     return model;
   };
 
-  // Fetch neural Norwegian speech via /api/gemini-tts (with direct Gemini 3.8 TTS fallback if serverless route fails)
-  const fetchGeminiTtsAudioBuffer = async (text, persona, ctx) => {
+  // Fetch raw Gemini TTS payload (can run before AudioContext is unlocked to pre-warm audio)
+  const fetchRawGeminiTts = async (text, persona) => {
+    const cleanText = (text || '').trim();
     const chosenVoice = persona?.ttsVoice || 'Fenrir';
     const dialectName = persona?.dialectName || 'Stavangersk';
     const personaName = persona?.name || 'Sander';
-    const stylePrompt = persona?.ttsStylePrompt || '';
-    const cacheKey = `${chosenVoice}:${dialectName}:${stylePrompt.slice(-60)}:${text}`;
+    const rawKey = `${chosenVoice}:${cleanText}`;
+    if (rawTtsCacheRef.current.has(rawKey)) {
+      return rawTtsCacheRef.current.get(rawKey);
+    }
+
+    const requestPromise = (async () => {
+      let audioData = null;
+      let mimeType = 'audio/wav';
+      let model = 'gemini-3.8-flash-tts';
+
+      // 1. Primary path: server route (/api/gemini-tts via Vite locally or Vercel serverless function)
+      try {
+        const res = await fetch('/api/gemini-tts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: cleanText,
+            voiceName: chosenVoice,
+            personaName,
+            dialectName,
+            apiKey: userApiKey.trim() || undefined
+          })
+        });
+
+        if (res.ok) {
+          const result = await res.json();
+          if (result?.data) {
+            audioData = result.data;
+            mimeType = result.mimeType || 'audio/wav';
+            model = result.model || 'gemini-3.8-flash-tts';
+          }
+        }
+      } catch {
+        // Fall through to direct browser Gemini TTS call if API key is available
+      }
+
+      // 2. Direct browser fallback: send ONLY the clean Norwegian line so the model never reads instructions aloud
+      if (!audioData) {
+        const directKey = userApiKey.trim();
+        if (!directKey) {
+          throw new Error('Gemini TTS unavailable and no client API key configured');
+        }
+
+        const directModels = [
+          'gemini-3.8-flash-tts',
+          'gemini-3.1-flash-tts-preview',
+          'gemini-2.5-flash-preview-tts',
+          'gemini-3.8-flash-lite-tts'
+        ];
+
+        let lastErr = 'All direct Gemini TTS models failed';
+        for (const candidateModel of directModels) {
+          const apiRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:generateContent?key=${encodeURIComponent(directKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: cleanText }] }],
+                generationConfig: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: {
+                        voiceName: chosenVoice
+                      }
+                    }
+                  }
+                }
+              })
+            }
+          );
+
+          if (!apiRes.ok) {
+            lastErr = `${candidateModel}: HTTP ${apiRes.status}`;
+            if ([404, 429, 500, 503].includes(apiRes.status)) continue;
+            throw new Error(lastErr);
+          }
+
+          const result = await apiRes.json();
+          const part = result?.candidates?.[0]?.content?.parts?.[0];
+          if (part?.inlineData?.data) {
+            audioData = part.inlineData.data;
+            mimeType = part.inlineData.mimeType || 'audio/wav';
+            model = candidateModel;
+            break;
+          }
+        }
+
+        if (!audioData) {
+          throw new Error(lastErr);
+        }
+      }
+
+      return { audioData, mimeType, model };
+    })().catch((err) => {
+      rawTtsCacheRef.current.delete(rawKey);
+      throw err;
+    });
+
+    rawTtsCacheRef.current.set(rawKey, requestPromise);
+    return requestPromise;
+  };
+
+  // Fetch neural Norwegian speech via /api/gemini-tts (uses pre-warmed raw audio if available)
+  const fetchGeminiTtsAudioBuffer = async (text, persona, ctx) => {
+    const cleanText = (text || '').trim();
+    const chosenVoice = persona?.ttsVoice || 'Fenrir';
+    const cacheKey = `${chosenVoice}:${cleanText}`;
     if (ttsCacheRef.current.has(cacheKey)) {
       return ttsCacheRef.current.get(cacheKey);
     }
 
-    let audioData = null;
-    let mimeType = 'audio/wav';
-    let model = 'gemini-3.8-flash-tts';
-
-    // 1. Primary path: server route (/api/gemini-tts via Vite locally or Vercel serverless function)
-    try {
-      const res = await fetch('/api/gemini-tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text,
-          voiceName: chosenVoice,
-          personaName,
-          dialectName,
-          stylePrompt,
-          apiKey: userApiKey.trim() || undefined
-        })
-      });
-
-      if (res.ok) {
-        const result = await res.json();
-        if (result?.data) {
-          audioData = result.data;
-          mimeType = result.mimeType || 'audio/wav';
-          model = result.model || 'gemini-3.8-flash-tts';
-        }
-      }
-    } catch {
-      // Fall through to direct browser Gemini TTS call if API key is available
-    }
-
-    // 2. Direct browser fallback: guarantees identical Gemini 3.8 Flash TTS on Vercel even if /api/gemini-tts is unavailable
-    if (!audioData) {
-      const directKey = userApiKey.trim();
-      if (!directKey) {
-        throw new Error('Gemini TTS unavailable and no client API key configured');
-      }
-      const promptText = stylePrompt.trim()
-        ? `${stylePrompt.trim()}\n\nSpeak ONLY the following Norwegian line verbatim:\n${text}`
-        : `Speak warmly, fluently, and conversationally as ${personaName} in authentic ${dialectName} Norwegian dialect, like chatting naturally with a friend over coffee. Say ONLY the following line verbatim:\n${text}`;
-
-      const directModels = [
-        'gemini-3.8-flash-tts',
-        'gemini-3.1-flash-tts-preview',
-        'gemini-2.5-flash-preview-tts',
-        'gemini-3.8-flash-lite-tts'
-      ];
-
-      let lastErr = 'All direct Gemini TTS models failed';
-      for (const candidateModel of directModels) {
-        const apiRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${candidateModel}:generateContent?key=${encodeURIComponent(directKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: promptText }] }],
-              generationConfig: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: {
-                      voiceName: chosenVoice
-                    }
-                  }
-                }
-              }
-            })
-          }
-        );
-
-        if (!apiRes.ok) {
-          lastErr = `${candidateModel}: HTTP ${apiRes.status}`;
-          if ([404, 429, 500, 503].includes(apiRes.status)) continue;
-          throw new Error(lastErr);
-        }
-
-        const result = await apiRes.json();
-        const part = result?.candidates?.[0]?.content?.parts?.[0];
-        if (part?.inlineData?.data) {
-          audioData = part.inlineData.data;
-          mimeType = part.inlineData.mimeType || 'audio/wav';
-          model = candidateModel;
-          break;
-        }
-      }
-
-      if (!audioData) {
-        throw new Error(lastErr);
-      }
-    }
+    const { audioData, mimeType, model } = await fetchRawGeminiTts(cleanText, persona);
 
     const rawBuffer = base64ToArrayBuffer(audioData);
     const headerBytes = new Uint8Array(rawBuffer, 0, Math.min(4, rawBuffer.byteLength));
@@ -2542,6 +2562,45 @@ Return strict JSON with:
     };
   };
 
+  // Pre-execute the opening LLM prompt & pre-fetch its TTS audio BEFORE clicking Video Call
+  const prewarmVideoOpening = (persona, topic, levelObj) => {
+    if (!persona || !topic || !levelObj) return null;
+    const key = `${persona.id}:${topic.id}:${levelObj.code}`;
+    if (prewarmedOpeningsRef.current.has(key)) {
+      return prewarmedOpeningsRef.current.get(key);
+    }
+
+    const pacedPersona = getVideoCallPersonaForLevel(persona, levelObj);
+    const promise = generateLevelAdaptedOpening(persona, topic, levelObj)
+      .then((adapted) => {
+        // Pre-warm raw TTS audio in the background so playback starts immediately on click
+        if (adapted?.openingDialect) {
+          fetchRawGeminiTts(adapted.openingDialect, pacedPersona).catch(() => {});
+        }
+        return adapted;
+      })
+      .catch(() => ({
+        openingDialect: topic.openingDialect,
+        openingEnglish: topic.openingEnglish,
+        hints: topic.hints || []
+      }));
+
+    prewarmedOpeningsRef.current.set(key, promise);
+    return promise;
+  };
+
+  // Automatically pre-warm the active persona/topic opening while on landing or icebreaker
+  useEffect(() => {
+    if (step !== 'onboarding' && step !== 'icebreaker') return;
+    const activePersona = selectedPersona || PRESET_PERSONAS[0];
+    const personaTopics = activePersona.topics || PRESET_PERSONAS[0].topics;
+    const activeTopic =
+      selectedTopic && personaTopics.some((t) => t.id === selectedTopic.id)
+        ? selectedTopic
+        : personaTopics[0];
+    prewarmVideoOpening(activePersona, activeTopic, currentCefrLevel);
+  }, [step, selectedPersona, selectedTopic, currentCefrLevel]);
+
   const startLiveVideoCall = async (personaOverride = null, topicOverride = null) => {
     ensureAudioContext();
     stopSpeaking();
@@ -2572,313 +2631,45 @@ Return strict JSON with:
     setLiveUserCaption('');
     setIsGenerating(true);
     setStep('videocall');
-    setLiveModeStatus('connecting');
+    setLiveModeStatus('fallback');
 
-    // Attempt native Gemini Live API real-time WebSocket stream if an API key is provided
-    try {
-      const apiKey = userApiKey.trim();
-      if (!apiKey) {
-        throw new Error('No API key configured for Live WebSocket');
-      }
+    const ctx = ensureAudioContext();
+    const adapted = await prewarmVideoOpening(
+      activePersona,
+      activeTopic,
+      activeLevel
+    );
 
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      const inputAudioContext = new AudioCtx({ sampleRate: 16000 });
-      const outputAudioContext = new AudioCtx();
-      liveInputCtxRef.current = inputAudioContext;
-      liveOutputCtxRef.current = outputAudioContext;
-      liveNextStartTimeRef.current = 0;
+    setIsGenerating(false);
+    setLiveAiCaption(adapted.openingDialect);
+    setLiveAiTranslation(adapted.openingEnglish);
+    if (adapted.hints?.length) {
+      setCurrentHints(adapted.hints);
+    }
 
-      const outputAnalyser = outputAudioContext.createAnalyser();
-      outputAnalyser.fftSize = 256;
-      outputAnalyser.connect(outputAudioContext.destination);
-      startLipSyncLoop(outputAnalyser);
+    // Decode pre-warmed TTS audio into AudioBuffer while TalkingHead finishes mounting
+    if (ctx) {
+      fetchGeminiTtsAudioBuffer(
+        adapted.openingDialect,
+        pacedPersona,
+        ctx
+      ).catch(() => {});
+    }
 
-      const workletCode = `
-        class RecorderProcessor extends AudioWorkletProcessor {
-          process(inputs) {
-            const input = inputs[0];
-            if (input && input.length > 0) {
-              this.port.postMessage(input[0]);
-            }
-            return true;
-          }
-        }
-        registerProcessor('recorder-processor', RecorderProcessor);
-      `;
-      const workletBlob = new Blob([workletCode], {
-        type: 'application/javascript'
-      });
-      const workletUrl = URL.createObjectURL(workletBlob);
-      await inputAudioContext.audioWorklet.addModule(workletUrl);
-
-      const micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true
-        }
-      });
-
-      let currentInTranscript = '';
-      let currentOutTranscript = '';
-
-      const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${apiKey}`;
-      const ws = new WebSocket(wsUrl);
-
-      const sessionPromise = new Promise((resolve, reject) => {
-        const connectTimeout = setTimeout(() => {
-          try {
-            ws.close();
-          } catch {}
-          reject(new Error('Gemini Live WebSocket timed out'));
-        }, 2500);
-
-        ws.onopen = () => {
-          clearTimeout(connectTimeout);
-          // Send initial BidiGenerateContent setup payload using latest Gemini 3.8 Live native audio model
-          ws.send(
-            JSON.stringify({
-              setup: {
-                model: 'models/gemini-3.8-live',
-                generationConfig: {
-                  responseModalities: ['AUDIO'],
-                  speechConfig: {
-                    voiceConfig: {
-                      prebuiltVoiceConfig: {
-                        voiceName: activePersona.ttsVoice || 'Fenrir'
-                      }
-                    }
-                  }
-                },
-                outputAudioTranscription: {},
-                inputAudioTranscription: {},
-                systemInstruction: {
-                  parts: [
-                    {
-                      text: `Du er ${activePersona.name} (${activePersona.age}), ${activePersona.job} fra ${activePersona.city}. Du er i en ekte videosamtale (FaceTime) med en som lærer norsk på CEFR-nivå ${activeLevel.code} (${activeLevel.label}).
-Tilpass både språkkompleksitet og taletempo strengt til nivå ${activeLevel.code}:
-- Kompleksitet: ${activeLevel.llmInstruction}
-- Tempo og stemme: ${activeLevel.voicePaceDirection}
-Snakk naturlig og varmt på ${activePersona.dialectName} dialekt (${(activePersona.signatureWords || []).join(', ')}), tilpasset ${activeLevel.code}-nivået. Avslutt alltid med et hyggelig oppfølgingsspørsmål som passer nivå ${activeLevel.code}.`
-                    }
-                  ]
-                }
-              }
-            })
-          );
-
-          const sessionAdapter = {
-            sendRealtimeInput: (payload) => {
-              if (ws.readyState !== WebSocket.OPEN) return;
-              if (payload.audio) {
-                ws.send(
-                  JSON.stringify({
-                    realtimeInput: {
-                      mediaChunks: [
-                        {
-                          mimeType: payload.audio.mimeType,
-                          data: payload.audio.data
-                        }
-                      ]
-                    }
-                  })
-                );
-              } else if (payload.text) {
-                ws.send(
-                  JSON.stringify({
-                    clientContent: {
-                      turns: [
-                        {
-                          role: 'user',
-                          parts: [{ text: payload.text }]
-                        }
-                      ],
-                      turnComplete: true
-                    }
-                  })
-                );
-              }
-            },
-            close: () => {
-              try {
-                ws.close();
-              } catch (e) {}
-            }
-          };
-
-          setLiveModeStatus('connected');
-          setIsGenerating(false);
-          setIsListening(true);
-          const source = inputAudioContext.createMediaStreamSource(micStream);
-          const recorder = new AudioWorkletNode(
-            inputAudioContext,
-            'recorder-processor'
-          );
-          recorder.port.onmessage = (event) => {
-            const pcmBlob = createLivePcmBlob(event.data);
-            sessionAdapter.sendRealtimeInput({ audio: pcmBlob });
-          };
-          source.connect(recorder);
-          recorder.connect(inputAudioContext.destination);
-
-          // Prompt persona to greet immediately at the learner's selected CEFR level
-          sessionAdapter.sendRealtimeInput({
-            text: `Start videosamtalen på ${activePersona.dialectName} dialekt tilpasset CEFR-nivå ${activeLevel.code} (${activeLevel.label}). Tema: "${activeTopic.title}". Tilpass lengde, ordforråd og taletempo til nivå ${activeLevel.code}.`
-          });
-
-          resolve(sessionAdapter);
-        };
-
-        ws.onerror = (err) => {
-          reject(err);
-        };
-      });
-
-      ws.onmessage = async (event) => {
-        try {
-          const rawData =
-            event.data instanceof Blob ? await event.data.text() : event.data;
-          const message = JSON.parse(rawData);
-
-          if (message.serverContent?.inputTranscription) {
-            currentInTranscript +=
-              message.serverContent.inputTranscription.text || '';
-            setLiveUserCaption(currentInTranscript);
-          }
-          if (message.serverContent?.outputTranscription) {
-            currentOutTranscript +=
-              message.serverContent.outputTranscription.text || '';
-            setLiveAiCaption(currentOutTranscript);
-          }
-          if (message.serverContent?.turnComplete) {
-            if (currentInTranscript.trim()) {
-              awardPracticeXp(15);
-            }
-            currentInTranscript = '';
-            currentOutTranscript = '';
-          }
-
-          const base64Audio =
-            message.serverContent?.modelTurn?.parts?.[0]?.inlineData?.data;
-          if (base64Audio) {
-            setIsPlayingAudio(true);
-            const rawPcmBytes = decodeBase64(base64Audio);
-
-            if (talkingHeadReadyRef.current && talkingHeadRef.current) {
-              // Stream 24kHz PCM16 + real-time audio-derived visemes directly into TalkingHead 3D avatar
-              try {
-                if (!talkingHeadStreamActiveRef.current) {
-                  talkingHeadStreamActiveRef.current = true;
-                  await talkingHeadRef.current.streamStart(
-                    {
-                      sampleRate: 24000,
-                      lipsyncType: 'visemes',
-                      lipsyncLang: 'no'
-                    },
-                    () => setIsPlayingAudio(true),
-                    () => setIsPlayingAudio(false)
-                  );
-                }
-                const audioVisemes = pcm16ToAudioVisemes(rawPcmBytes, 24000);
-                const payload = { audio: rawPcmBytes.buffer };
-                if (audioVisemes.visemes.length > 0) {
-                  payload.visemes = audioVisemes.visemes;
-                  payload.vtimes = audioVisemes.vtimes;
-                  payload.vdurations = audioVisemes.vdurations;
-                }
-                talkingHeadRef.current.streamAudio(payload);
-              } catch {}
-            } else {
-              liveNextStartTimeRef.current = Math.max(
-                liveNextStartTimeRef.current,
-                outputAudioContext.currentTime
-              );
-              const audioBuffer = await decodeLivePcmAudioData(
-                rawPcmBytes,
-                outputAudioContext,
-                24000,
-                1
-              );
-              const source = outputAudioContext.createBufferSource();
-              source.buffer = audioBuffer;
-              source.connect(outputAnalyser);
-              source.addEventListener('ended', () => {
-                liveSourcesRef.current.delete(source);
-                if (liveSourcesRef.current.size === 0) {
-                  setIsPlayingAudio(false);
-                }
-              });
-              source.start(liveNextStartTimeRef.current);
-              liveNextStartTimeRef.current += audioBuffer.duration;
-              liveSourcesRef.current.add(source);
-            }
-          }
-
-          if (message.serverContent?.interrupted) {
-            if (talkingHeadStreamActiveRef.current && talkingHeadRef.current) {
-              try {
-                talkingHeadRef.current.streamInterrupt();
-              } catch {}
-            }
-            for (const src of liveSourcesRef.current.values()) {
-              try {
-                src.stop();
-              } catch (e) {}
-              liveSourcesRef.current.delete(src);
-            }
-            liveNextStartTimeRef.current = 0;
-            setIsPlayingAudio(false);
-          }
-        } catch (parseErr) {
-          // Ignore non-JSON frame
-        }
-      };
-
-      ws.onclose = () => {
-        setIsListening(false);
-      };
-
-      liveSessionPromiseRef.current = sessionPromise;
-      await sessionPromise;
-    } catch (err) {
-      // Seamless video call fallback with TalkingHead 3D lip sync + CEFR level adaptation
-      setLiveModeStatus('fallback');
-      const ctx = ensureAudioContext();
-      const adapted = await generateLevelAdaptedOpening(
-        activePersona,
-        activeTopic,
-        activeLevel
+    if (talkingHeadReadyRef.current) {
+      speakNorwegianText(
+        adapted.openingDialect,
+        'videocall-init',
+        effectiveRate,
+        pacedPersona
       );
-      setIsGenerating(false);
-      setLiveAiCaption(adapted.openingDialect);
-      setLiveAiTranslation(adapted.openingEnglish);
-      if (adapted.hints?.length) {
-        setCurrentHints(adapted.hints);
-      }
-      // Warm up Gemini TTS audio in parallel while TalkingHead finishes mounting
-      if (ctx && userApiKey.trim()) {
-        fetchGeminiTtsAudioBuffer(
-          adapted.openingDialect,
-          pacedPersona,
-          ctx
-        ).catch(() => {});
-      }
-      if (talkingHeadReadyRef.current) {
-        speakNorwegianText(
-          adapted.openingDialect,
-          'videocall-init',
-          effectiveRate,
-          pacedPersona
-        );
-      } else {
-        pendingVideoGreetingRef.current = {
-          text: adapted.openingDialect,
-          messageId: 'videocall-init',
-          speed: effectiveRate,
-          persona: pacedPersona
-        };
-      }
+    } else {
+      pendingVideoGreetingRef.current = {
+        text: adapted.openingDialect,
+        messageId: 'videocall-init',
+        speed: effectiveRate,
+        persona: pacedPersona
+      };
     }
   };
 
