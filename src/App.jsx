@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { TalkingHead } from '@met4citizen/talkinghead';
 import { LipsyncDe } from '@met4citizen/talkinghead/modules/lipsync-de.mjs';
+import { getExamTopics } from './examTopics';
 import { LipsyncEn } from '@met4citizen/talkinghead/modules/lipsync-en.mjs';
 import {
   LipsyncNo,
@@ -10,8 +11,7 @@ import {
 } from './lipsyncNo';
 import {
   NorwegianFjordBackdrop,
-  CefrLevelIcon,
-  PersonaPortrait
+  CefrLevelIcon
 } from './LandingVisuals';
 import AuthModal from './components/AuthModal';
 import { useUserProgress } from './hooks/useUserProgress';
@@ -54,7 +54,6 @@ import {
   Languages,
   Wand2,
   Video,
-  VideoOff,
   PhoneOff,
   PhoneCall,
   Radio,
@@ -144,22 +143,25 @@ const PRESET_PERSONAS = [
     id: 'sander',
     name: 'Sander',
     age: 32,
-    job: 'Offshore-arbeider',
+    job: 'Professor i aksjerisiko',
     city: 'Stavanger',
+    institution: 'Universitetet i Stavanger',
     dialectName: 'Stavangersk',
-    badge: 'Vestlandet',
+    badge: 'UiS',
     emoji: '👷‍♂️',
     avatarBg: 'from-amber-400 to-orange-500',
-    vibe: 'Jordnær, humoristisk og glad i drøs',
+    vibe: 'Kunnskapsrik, jordnær og glad i drøs',
     gender: 'M',
-    ttsVoice: 'Fenrir',
+    ttsVoice: 'Orus',
     ttsStylePrompt:
-      'Speak as Sander, a warm, down-to-earth 32-year-old Norwegian man from Stavanger chatting casually with a friend over coffee. Use authentic Stavanger (Vestlandet) Norwegian dialect melody, natural conversational flow, relaxed phrasing, subtle warmth and humor, and smooth connected speech—never stiff, slow, or robotic.',
+      'Speak as Sander, a warm, knowledgeable 32-year-old Norwegian professor of equity risk at the University of Stavanger. Use authentic Stavanger (Vestlandet) Norwegian dialect melody, natural conversational flow, relaxed phrasing, subtle warmth and humor, and smooth connected speech—never stiff, slow, or robotic.',
     talkingHeadPreset: 'avatarsdk',
     rate: 0.98,
     pitch: 0.9,
     description:
-      'Jobber to uker på plattform i Nordsjøen og har fire uker fri i Stavanger. Elsker kaffi, surfing på Jæren og en god drøs.',
+      'Professor i aksjerisiko ved Universitetet i Stavanger. Analyserer aksjer med trendmalen til Mark Minervini og CAN SLIM-metoden til William O’Neil, men snakker gjerne om andre temaer også.',
+    expertisePrompt:
+      'You are a professor of equity risk at the University of Stavanger. When the user asks about stocks or investing, teach a structured, educational analysis using Mark Minervini’s trend template and SEPA approach alongside William O’Neil’s CAN SLIM framework. Explain the reasoning and uncertainty, ask which company or concept the user means, and do not invent current prices or financial data. This expertise is optional context: follow the user’s chosen subject and never steer unrelated conversation back to equities.',
     signatureWords: ['eg', 'ikkje', 'koss går det?', 'løye', 'jysla', 'drøs'],
     initialGlossary: [
       {
@@ -178,6 +180,32 @@ const PRESET_PERSONAS = [
       }
     ],
     topics: [
+      {
+        id: 'sander-equity-analysis',
+        icon: 'BarChart3',
+        title: 'Analysere ei aksje',
+        subtitle: 'Lær om trendmalen til Minervini og CAN SLIM fra O’Neil.',
+        openingDialect:
+          'Hei! Eg underviser i aksjerisiko ved Universitetet i Stavanger. Når eg analyserer ei aksje, ser eg blant anna på trendmalen til Mark Minervini og CAN SLIM-metoden til William O’Neil. E det eit selskap eller eit av prinsippa du vil sjå nærare på?',
+        openingBokmal:
+          'Hei! Jeg underviser i aksjerisiko ved Universitetet i Stavanger. Når jeg analyserer en aksje, ser jeg blant annet på trendmalen til Mark Minervini og CAN SLIM-metoden til William O’Neil. Er det et selskap eller et av prinsippene du vil se nærmere på?',
+        openingEnglish:
+          'Hi! I teach equity risk at the University of Stavanger. When I analyze a stock, I look at Mark Minervini’s trend template and William O’Neil’s CAN SLIM method, among other things. Is there a company or one of the principles you would like to explore?',
+        hints: [
+          {
+            no: 'Kan du forklare hva CAN SLIM står for?',
+            en: 'Can you explain what CAN SLIM stands for?'
+          },
+          {
+            no: 'Hvordan vurderer du om en aksje er i en sterk trend?',
+            en: 'How do you assess whether a stock is in a strong trend?'
+          },
+          {
+            no: 'Jeg vil gjerne forstå forskjellen på de to metodene.',
+            en: 'I would like to understand the difference between the two methods.'
+          }
+        ]
+      },
       {
         id: 'sander-coffee',
         icon: 'Coffee',
@@ -287,142 +315,234 @@ const PRESET_PERSONAS = [
   {
     id: 'marte',
     name: 'Marte',
-    age: 24,
-    job: 'NTNU-student',
-    city: 'Trondheim',
-    dialectName: 'Trøndersk',
-    badge: 'Trøndelag',
-    emoji: '👩‍🎓',
+    age: 34,
+    job: 'Sensor for Norskprøven',
+    city: 'Oslo',
+    dialectName: 'Bokmål',
+    badge: 'Norskprøven',
+    emoji: '👩‍🏫',
     avatarBg: 'from-emerald-400 to-teal-600',
-    vibe: 'Energisk, vennlig og sosial',
+    vibe: 'Tydelig, støttende og strukturert',
     gender: 'F',
     ttsVoice: 'Aoede',
     ttsStylePrompt:
-      'Speak as Marte, a warm, friendly, energetic 24-year-old Norwegian woman and university student from Trondheim chatting over coffee. Use a natural female voice with authentic Trondheim (Trøndersk) Norwegian dialect melody, lively conversational rhythm, and smooth connected speech—never stiff, slow, or robotic.',
+      'Speak as Marte, a warm, calm, supportive Norwegian language exam assessor (Norskprøven sensor). Use a natural female voice with clear standard Bokmål pronunciation, encouraging conversational pacing, and smooth connected speech—never stiff, slow, or robotic.',
     talkingHeadPreset: 'avaturn',
     rate: 1.0,
     pitch: 1.08,
     description:
-      'Studerer marin teknikk i Trondheim og jobber frivillig på Studentersamfundet. Bruker ekte trøndersk med apokope og «æ» og «itj».',
-    signatureWords: ['æ', 'itj', 'korsn', 'bærre', 'artig', 'sjø'],
+      'Erfaren sensor for muntlig norskprøve. Snakker tydelig standard bokmål og veileder deg gjennom typiske eksamenstemaer.',
+    signatureWords: ['fortell gjerne', 'hva mener du', 'kan du utdype', 'for eksempel', 'på den ene siden', 'oppsummert'],
     initialGlossary: [
       {
-        word: 'Itj',
-        dialect: 'Trøndersk',
-        bokmal: 'Ikke',
-        english: 'Not',
-        example: 'Æ veit itj helt ka æ ska gjør i kveld.'
+        word: 'Utdype',
+        dialect: 'Bokmål',
+        bokmal: 'Forklare mer detaljert',
+        english: 'Elaborate / explain in more detail',
+        example: 'Kan du utdype hvorfor du mener det?'
       },
       {
-        word: 'Sjø',
-        dialect: 'Trøndersk',
-        bokmal: 'Skjønner du (bekreftende sluttord)',
-        english: 'You see / You know (sentence-final tag)',
-        example: 'Det går helt fint det, sjø!'
+        word: 'På den ene siden',
+        dialect: 'Bokmål',
+        bokmal: 'På den ene siden ... på den andre siden',
+        english: 'On the one hand ... on the other hand',
+        example: 'På den ene siden er det praktisk, på den andre siden koster det mer.'
       }
     ],
     topics: [
       {
-        id: 'marte-coffee',
+        id: 'marte-everyday',
         icon: 'Coffee',
-        title: 'Lesepause på Bakklandet',
-        subtitle: 'Ta en kaffe ved Nidelva og diskuter det skiftende trønderværet.',
+        title: 'Hverdag og fritid',
+        subtitle: 'Øv på å beskrive hverdagen din, rutiner og hva du liker å gjøre på fritiden.',
         openingDialect:
-          'Hei! Så trivelig at du ville ta en kaffe med mæ på Bakklandet. Det snødde i morges og no skin sola, helt typisk Trondheim sjø! Korsn går det med norskøvinga di om dagen?',
+          'Hei og velkommen til muntlig trening! Jeg heter Marte og er sensor for norskprøven. I dag skal vi snakke om hverdag og fritid. Kan du starte med å fortelle litt om en vanlig dag i livet ditt?',
         openingBokmal:
-          'Hei! Så trivelig at du ville ta en kaffe med meg på Bakklandet. Det snødde i morges og nå skinner solen, helt typisk Trondheim skjønner du! Hvordan går det med norskøvingen din om dagen?',
+          'Hei og velkommen til muntlig trening! Jeg heter Marte og er sensor for norskprøven. I dag skal vi snakke om hverdag og fritid. Kan du starte med å fortelle litt om en vanlig dag i livet ditt?',
         openingEnglish:
-          'Hi! So nice that you wanted to grab a coffee with me at Bakklandet. It snowed this morning and now the sun is shining, totally typical Trondheim you know! How is your Norwegian practice going these days?',
+          'Hi and welcome to spoken exam practice! My name is Marte and I am a Norwegian language exam assessor. Today we will talk about everyday life and free time. Can you start by telling me a little about a typical day in your life?',
         hints: [
           {
-            no: 'Det går bra! Jeg øver hver dag og lærer mange nye ord.',
-            en: 'It is going well! I practice every day and learn many new words.'
+            no: 'En vanlig dag står jeg opp klokken sju, jobber og lager middag om kvelden.',
+            en: 'On a typical day I wake up at seven, work, and make dinner in the evening.'
           },
           {
-            no: 'Æ prøve å forstå trøndersk, men det går litt fort av og til!',
-            en: 'I am trying to understand Trøndersk, but it goes a bit fast sometimes!'
+            no: 'På fritiden liker jeg å gå tur, trene og øve på norsk.',
+            en: 'In my free time I like to go for walks, work out, and practice Norwegian.'
           },
           {
-            no: 'I dag vil jeg gjerne spise en kanelbolle ved siden av kaffen.',
-            en: 'Today I would really like to eat a cinnamon bun alongside the coffee.'
+            no: 'I helgene bruker jeg gjerne tid sammen med familie og venner.',
+            en: 'On weekends I like to spend time with family and friends.'
           }
         ]
       },
       {
-        id: 'marte-hiking',
-        icon: 'Mountain',
-        title: 'Søndagstur i Bymarka & vafler',
-        subtitle: 'Planlegg en skogstur til Grønlia med Marte.',
+        id: 'marte-work',
+        icon: 'Briefcase',
+        title: 'Arbeidsliv og utdanning',
+        subtitle: 'Diskuter jobb, trivsel på arbeidsplassen og mål for fremtiden.',
         openingDialect:
-          'Du, på søndag tenkte æ å gå en tur innover Bymarka for å kjøp nystekte vafla på ei skistue. Har du prøvd å gå på tur i skogen her i Norge ennå, eller ka like du å gjør i helgan?',
+          'Velkommen! Nå skal vi øve på temaet arbeidsliv og utdanning. Hva synes du er viktigst for å trives på en arbeidsplass eller et studiested?',
         openingBokmal:
-          'Du, på søndag tenkte jeg å gå en tur innover Bymarka for å kjøpe nystekte vafler på en skistue. Har du prøvd å gå på tur i skogen her i Norge ennå, eller hva liker du å gjøre i helgene?',
+          'Velkommen! Nå skal vi øve på temaet arbeidsliv og utdanning. Hva synes du er viktigst for å trives på en arbeidsplass eller et studiested?',
         openingEnglish:
-          'Hey, on Sunday I was thinking of walking into Bymarka to buy freshly made waffles at a woodland cabin. Have you tried hiking in the forest here in Norway yet, or what do you like doing on weekends?',
+          'Welcome! Now we will practice the topic of work life and education. What do you think is most important for thriving at a workplace or place of study?',
         hints: [
           {
-            no: 'Jeg blir veldig gjerne med på tur hvis vi kan spise vafler!',
-            en: 'I would love to join the hike if we can eat waffles!'
+            no: 'Jeg mener at gode kolleger og tydelig kommunikasjon er aller viktigst.',
+            en: 'I believe that good colleagues and clear communication are most important.'
           },
           {
-            no: 'Trenger jeg gode fjellsko, eller holder det med vanlige joggesko?',
-            en: 'Do I need good hiking boots, or are regular sneakers enough?'
+            no: 'For meg er det viktig å ha mulighet til å lære nye ting i jobben.',
+            en: 'For me it is important to have the opportunity to learn new things at work.'
           },
           {
-            no: 'I helgene liker jeg å slappe av og utforske nye steder i byen.',
-            en: 'On weekends I like to relax and explore new places in town.'
+            no: 'En god balanse mellom jobb og fritid gjør at man presterer bedre.',
+            en: 'A good balance between work and free time helps you perform better.'
           }
         ]
       },
       {
-        id: 'marte-flea',
-        icon: 'ShoppingBag',
-        title: 'Bruktmarked for studenter',
-        subtitle: 'Prut på et vaffeljern og en sykkel til studenthybelen.',
+        id: 'marte-health',
+        icon: 'Heart',
+        title: 'Helse og livsstil',
+        subtitle: 'Snakk om kosthold, aktivitet og hva som gir god helse i hverdagen.',
         openingDialect:
-          'Velkommen te bruktmarkedet våres! Æ selg unna litt ting fra kollektivet. Dette vaffeljernet her funke som bærre det, og du kan få det for 200 krona. Ka trur du?',
+          'Hei! Et vanlig tema på muntlig norskprøve er helse og livsstil. Hva gjør du selv for å ta vare på helsen din i en travel hverdag?',
         openingBokmal:
-          'Velkommen til bruktmarkedet vårt! Jeg selger unna litt ting fra kollektivet. Dette vaffeljernet her fungerer som bare det, og du kan få det for 200 kroner. Hva tror du?',
+          'Hei! Et vanlig tema på muntlig norskprøve er helse og livsstil. Hva gjør du selv for å ta vare på helsen din i en travel hverdag?',
         openingEnglish:
-          'Welcome to our second-hand market! I’m selling off some things from our student flat. This waffle iron works like a charm, and you can have it for 200 kroner. What do you think?',
+          'Hi! A common topic on the spoken Norwegian exam is health and lifestyle. What do you do yourself to take care of your health in a busy everyday life?',
         hints: [
           {
-            no: 'Jeg har studentbudsjett, så kan jeg få det for 120 kroner?',
-            en: 'I am on a student budget, so can I get it for 120 kroner?'
+            no: 'Jeg prøver å sove nok, spise variert og være fysisk aktiv flere ganger i uken.',
+            en: 'I try to get enough sleep, eat a varied diet, and be physically active several times a week.'
           },
           {
-            no: 'Det er en avtale! Jeg elsker å lage vafler til frokost.',
-            en: 'That is a deal! I love making waffles for breakfast.'
+            no: 'For meg hjelper det mye å komme meg ut i frisk luft etter jobb.',
+            en: 'For me it helps a lot to get outside in fresh air after work.'
           },
           {
-            no: 'Selger du også en billig sykkel som jeg kan bruke i byen?',
-            en: 'Are you also selling a cheap bicycle that I can use in town?'
+            no: 'Jeg synes mental helse er like viktig som fysisk trening.',
+            en: 'I think mental health is just as important as physical exercise.'
           }
         ]
       },
       {
-        id: 'marte-samfundet',
+        id: 'marte-society',
         icon: 'Compass',
-        title: 'Konsertkveld på Samfundet',
-        subtitle: 'Snakk om norsk musikk og studentliv i det runde røde huset.',
+        title: 'Samfunn og miljø',
+        subtitle: 'Argumenter for og imot tiltak for miljø, kollektivtransport og bærekraft.',
         openingDialect:
-          'I kveld e det konsert i Storsalen på Samfundet, det bli kjempeartig! Høre du nåkka på norsk musikk for å lær språket, eller ka slags musikk like du best?',
+          'Velkommen til eksamensøving! La oss diskutere samfunn og miljø. Mener du at enkeltpersoner eller myndighetene har størst ansvar for å løse klimautfordringene?',
         openingBokmal:
-          'I kveld er det konsert i Storsalen på Samfundet, det blir kjempegøy! Hører du noe på norsk musikk for å lære språket, eller hva slags musikk liker du best?',
+          'Velkommen til eksamensøving! La oss diskutere samfunn og miljø. Mener du at enkeltpersoner eller myndighetene har størst ansvar for å løse klimautfordringene?',
         openingEnglish:
-          'Tonight there is a concert in the Great Hall at Samfundet, it’ll be super fun! Do you listen to any Norwegian music to learn the language, or what kind of music do you like best?',
+          'Welcome to exam practice! Let us discuss society and the environment. Do you think individuals or the government have the greatest responsibility for solving climate challenges?',
         hints: [
           {
-            no: 'Jeg hører litt på norske sanger for å bli bedre til å forstå uttalen.',
-            en: 'I listen to some Norwegian songs to get better at understanding pronunciation.'
+            no: 'På den ene siden kan alle bidra i hverdagen, men på den andre siden må myndighetene legge til rette.',
+            en: 'On the one hand everyone can contribute in daily life, but on the other hand the government must facilitate it.'
           },
           {
-            no: 'Har du noen gode norske band eller artister du kan anbefale?',
-            en: 'Do you have any good Norwegian bands or artists you can recommend?'
+            no: 'Jeg mener at billigere kollektivtransport er et veldig godt tiltak.',
+            en: 'I think cheaper public transport is a very good measure.'
           },
           {
-            no: 'Jeg liker veldig godt pop og rock når jeg er på konsert!',
-            en: 'I really like pop and rock when I am at a concert!'
+            no: 'For eksempel kan vi redusere matsvinn og bruke ting lenger.',
+            en: 'For example, we can reduce food waste and use things longer.'
+          }
+        ]
+      }
+    ]
+  },
+  {
+    id: 'maja',
+    name: 'Maja',
+    age: 29,
+    job: 'Petroleumsingeniør',
+    city: 'Oslo',
+    dialectName: 'Bokmål / Oslo østnorsk',
+    badge: 'Oslo',
+    emoji: '👩‍🔬',
+    avatarBg: 'from-rose-400 to-orange-400',
+    vibe: 'Trygg, nysgjerrig og rett fram',
+    gender: 'F',
+    ttsVoice: 'Kore',
+    ttsStylePrompt:
+      'Speak as Maja, a confident, warm 29-year-old Norwegian petroleum engineer from Oslo. Use clear, natural Bokmål with a light, modern Oslo East Norwegian pronunciation, conversational phrasing, and an intelligent, friendly tone. Avoid exaggerated regional dialect.',
+    talkingHeadPreset: 'brunette',
+    rate: 1.0,
+    pitch: 1.04,
+    description:
+      'Jobber som petroleumsingeniør i Oslo. Er opptatt av energi, teknologi og hvordan Norge kan bruke kompetansen sin i en industri som er i endring.',
+    signatureWords: ['jeg', 'ikke', 'veldig', 'skikkelig', 'spennende'],
+    initialGlossary: [
+      {
+        word: 'Omstilling',
+        dialect: 'Bokmål',
+        bokmal: 'Endring fra én måte å arbeide på til en annen',
+        english: 'Transition / restructuring',
+        example: 'Energibransjen er i omstilling.'
+      },
+      {
+        word: 'Fagfelt',
+        dialect: 'Bokmål',
+        bokmal: 'Et område man arbeider eller studerer innenfor',
+        english: 'Field of expertise',
+        example: 'Det er et spennende fagfelt.'
+      }
+    ],
+    topics: [
+      {
+        id: 'maja-energy',
+        icon: 'Compass',
+        title: 'Energi og framtid',
+        subtitle: 'Snakk om teknologi og endringene i energibransjen.',
+        openingDialect:
+          'Hei, hyggelig å møte deg! Jeg jobber som petroleumsingeniør i Oslo, og tenker mye på hvordan energibransjen er i endring. Hva synes du er viktig når vi snakker om framtidens energi?',
+        openingBokmal:
+          'Hei, hyggelig å møte deg! Jeg jobber som petroleumsingeniør i Oslo, og tenker mye på hvordan energibransjen er i endring. Hva synes du er viktig når vi snakker om framtidens energi?',
+        openingEnglish:
+          'Hi, nice to meet you! I work as a petroleum engineer in Oslo, and I think a lot about how the energy industry is changing. What do you think matters when we talk about the energy of the future?',
+        hints: [
+          {
+            no: 'Jeg synes det er viktig å satse på flere typer energi.',
+            en: 'I think it is important to invest in several types of energy.'
+          },
+          {
+            no: 'Hvordan ser en vanlig arbeidsdag ut for deg?',
+            en: 'What does a normal workday look like for you?'
+          },
+          {
+            no: 'Jeg er mest nysgjerrig på ny teknologi og forskning.',
+            en: 'I am most curious about new technology and research.'
+          }
+        ]
+      },
+      {
+        id: 'maja-oslo',
+        icon: 'Mountain',
+        title: 'En fridag i Oslo',
+        subtitle: 'Del tips til steder å besøke og ting å gjøre i byen.',
+        openingDialect:
+          'Jeg har endelig en rolig lørdag i Oslo. Hvis du skulle vist en venn byen på én dag, hvor ville du tatt dem med?',
+        openingBokmal:
+          'Jeg har endelig en rolig lørdag i Oslo. Hvis du skulle vist en venn byen på én dag, hvor ville du tatt dem med?',
+        openingEnglish:
+          'I finally have a quiet Saturday in Oslo. If you were showing a friend around the city in one day, where would you take them?',
+        hints: [
+          {
+            no: 'Jeg ville begynt med en tur langs Operahuset.',
+            en: 'I would start with a walk by the Oslo Opera House.'
+          },
+          {
+            no: 'Finnes det et fint sted å spise lunsj i nærheten?',
+            en: 'Is there a nice place to have lunch nearby?'
+          },
+          {
+            no: 'Jeg liker best å oppdage steder utenfor sentrum.',
+            en: 'I most enjoy discovering places outside the city center.'
           }
         ]
       }
@@ -539,6 +659,93 @@ const TALKINGHEAD_PRESETS = {
     lipsyncLang: 'no'
   }
 };
+
+const TALKINGHEAD_RENDER_OPTIONS = {
+  lipsyncModules: [],
+  lipsyncLang: 'no',
+  cameraView: 'head',
+  cameraDistance: 0,
+  cameraY: 0.02,
+  lightAmbientIntensity: 2.2,
+  lightDirectIntensity: 28,
+  lightSpotIntensity: 0,
+  avatarMood: 'happy',
+  pcmSampleRate: 24000
+};
+
+function PersonaAvatarPreview({ persona }) {
+  const containerRef = useRef(null);
+  const [shouldLoad, setShouldLoad] = useState(
+    () => typeof IntersectionObserver === 'undefined'
+  );
+  const [loadState, setLoadState] = useState('idle');
+  const presetKey = persona.talkingHeadPreset || 'brunette';
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof IntersectionObserver === 'undefined') {
+      return undefined;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShouldLoad(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '160px' }
+    );
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!shouldLoad) return undefined;
+
+    let cancelled = false;
+    let head;
+    const preset = TALKINGHEAD_PRESETS[presetKey] || TALKINGHEAD_PRESETS.brunette;
+
+    const loadAvatar = async () => {
+      setLoadState('loading');
+      try {
+        head = new TalkingHead(containerRef.current, TALKINGHEAD_RENDER_OPTIONS);
+        await head.showAvatar({ ...preset, url: preset.url });
+        if (cancelled) {
+          head.dispose();
+          return;
+        }
+        setLoadState('ready');
+      } catch (error) {
+        if (!cancelled) {
+          console.warn(`[MeoLingo] Could not load ${persona.name}'s avatar:`, error);
+          setLoadState('error');
+        }
+      }
+    };
+
+    loadAvatar();
+    return () => {
+      cancelled = true;
+      if (head) head.dispose();
+    };
+  }, [persona.name, presetKey, shouldLoad]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative h-full w-full overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950"
+      aria-label={`${persona.name} video call avatar`}
+    >
+      {loadState === 'error' && (
+        <div className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-slate-300">
+          Avatar unavailable
+        </div>
+      )}
+    </div>
+  );
+}
 
 // Distribute word start times and durations proportionally across a speech duration (ms)
 function buildWordTimings(text, totalDurationMs) {
@@ -1130,7 +1337,9 @@ function evaluateNorwegianTurnLocally(userText, persona, topic, turnCount) {
       .replace(/\bveldig\b/gi, 'jysla')
       .replace(/\bhvordan\b/gi, 'koss')
       .replace(/\bhvorfor\b/gi, 'koffer');
-  } else if (persona.id === 'marte' || persona.dialectName.toLowerCase().includes('trønder')) {
+  } else if (persona.id === 'marte' || persona.dialectName.toLowerCase() === 'bokmål') {
+    dialectVersion = grammarCorrection;
+  } else if (persona.dialectName.toLowerCase().includes('trønder')) {
     dialectVersion = dialectVersion
       .replace(/\bJeg\b/g, 'Æ')
       .replace(/\bjeg\b/g, 'æ')
@@ -1227,59 +1436,59 @@ function evaluateNorwegianTurnLocally(userText, persona, topic, turnCount) {
     marte: [
       {
         reply:
-          'Å ja, det skjønne æ godt! Her i Trondheim skifte været hvert tiende minutt, så man må bærre ta det med et smil. Men du, korsn syns du det e å lær sæ norsk med alle de forskjellige dialektan våres?',
+          'Takk for et veldig tydelig svar! Du bruker gode setninger og uttrykker meningen din klart. Kan du utdype med et konkret eksempel fra din egen hverdag?',
         bokmal:
-          'Å ja, det skjønner jeg godt! Her i Trondheim skifter været hvert tiende minutt, så man må bare ta det med et smil. Men du, hvordan synes du det er å lære seg norsk med alle de forskjellige dialektene våre?',
+          'Takk for et veldig tydelig svar! Du bruker gode setninger og uttrykker meningen din klart. Kan du utdype med et konkret eksempel fra din egen hverdag?',
         english:
-          'Oh yeah, I totally get that! Here in Trondheim the weather changes every ten minutes, so you just have to take it with a smile. Hey, how do you find learning Norwegian with all our different dialects?',
+          'Thank you for a very clear answer! You use good sentences and express your opinion clearly. Can you elaborate with a concrete example from your own everyday life?',
         slang: {
-          word: 'Artig',
-          dialect: 'Trøndersk',
-          bokmal: 'Morsomt / Gøy',
-          english: 'Fun / Amusing',
-          example: 'Det e kjempeartig å snakk trøndersk!'
+          word: 'Utdype',
+          dialect: 'Bokmål',
+          bokmal: 'Forklare mer detaljert',
+          english: 'Elaborate / go into more detail',
+          example: 'Kan du utdype hva du mener med det?'
         },
         hints: [
           {
-            no: 'Det er litt vanskelig i starten, men trøndersk høres veldig koselig ut!',
-            en: 'It is a bit difficult at first, but Trøndersk sounds very cozy!'
+            no: 'For eksempel opplever jeg ofte dette på jobben og i hverdagen.',
+            en: 'For example, I often experience this at work and in everyday life.'
           },
           {
-            no: 'Jeg forstår bokmål godt, men dialekter krever litt ekstra øving.',
-            en: 'I understand Bokmål well, but dialects require a bit of extra practice.'
+            no: 'På den ene siden er det nyttig, men på den andre siden kan det være krevende.',
+            en: 'On the one hand it is useful, but on the other hand it can be demanding.'
           },
           {
-            no: 'Æ syns det e kjempeartig å lær nye dialektord!',
-            en: 'I think it is super fun to learn new dialect words!'
+            no: 'Grunnen til at jeg mener dette, er at jeg har sett gode resultater selv.',
+            en: 'The reason I think this is that I have seen good results myself.'
           }
         ]
       },
       {
         reply:
-          'Haha, du klare dæ jo svinaktig bra! Snart snakke du som en ekte trønder. Etterpå tenkte æ å stek vafla med brunost hjemme i kollektivet – like du norsk brunost, eller syns du det smake rart?',
+          'Veldig bra resonnert! Det er akkurat denne typen begrunnelser vi ser etter på muntlig norskprøve. Hvis du skal oppsummere hovedpoenget ditt, hva vil du si er det aller viktigste?',
         bokmal:
-          'Haha, du klarer deg jo utrolig bra! Snart snakker du som en ekte trønder. Etterpå tenkte jeg å steke vafler med brunost hjemme i kollektivet – liker du norsk brunost, eller synes du det smaker rart?',
+          'Veldig bra resonnert! Det er akkurat denne typen begrunnelser vi ser etter på muntlig norskprøve. Hvis du skal oppsummere hovedpoenget ditt, hva vil du si er det aller viktigste?',
         english:
-          'Haha, you are doing insanely well! Soon you’ll speak like a true Trønder. Afterwards I was thinking of baking waffles with brown cheese at the shared flat – do you like Norwegian brown cheese, or do you think it tastes weird?',
+          'Very well reasoned! This is exactly the kind of justification we look for on the spoken Norwegian exam. If you were to summarize your main point, what would you say is the most important thing?',
         slang: {
-          word: 'Svinaktig',
-          dialect: 'Trøndersk',
-          bokmal: 'Utrolig / Veldig',
-          english: 'Insanely / Extremely (positive intensifier)',
-          example: 'Vaflan blei svinaktig gode!'
+          word: 'Oppsummert',
+          dialect: 'Bokmål',
+          bokmal: 'Kort sagt / som en oppsummering',
+          english: 'In summary / to sum up',
+          example: 'Oppsummert mener jeg at balanse er nøkkelen.'
         },
         hints: [
           {
-            no: 'Jeg elsker brunost på varme vafler sammen med litt syltetøy!',
-            en: 'I love brown cheese on warm waffles together with a little jam!'
+            no: 'Oppsummert mener jeg at gode rutiner og balanse er det viktigste.',
+            en: 'In summary, I believe good routines and balance are the most important.'
           },
           {
-            no: 'Første gang jeg smakte brunost var det rart, men nå liker jeg det.',
-            en: 'The first time I tasted brown cheese it was weird, but now I like it.'
+            no: 'Det viktigste for meg er at både enkeltpersoner og samfunnet samarbeider.',
+            en: 'The most important thing for me is that both individuals and society cooperate.'
           },
           {
-            no: 'Jeg foretrekker rømme og jordbærsyltetøy på vaflene mine.',
-            en: 'I prefer sour cream and strawberry jam on my waffles.'
+            no: 'Kort sagt handler det om å ta bevisste valg i hverdagen.',
+            en: 'In short, it is about making conscious choices in everyday life.'
           }
         ]
       }
@@ -1509,6 +1718,7 @@ export default function App() {
   const [activeAudioId, setActiveAudioId] = useState(null);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [audioError, setAudioError] = useState('');
   const [audioEngineStatus, setAudioEngineStatus] = useState('Gemini HD Stemme');
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0); // 1.0 or 0.75 (Turtle mode)
   const [spokenWordIndex, setSpokenWordIndex] = useState(-1);
@@ -1517,7 +1727,6 @@ export default function App() {
 
   // Real-Time Video Call & Lip-Sync State (Option A)
   const [mouthOpenness, setMouthOpenness] = useState(0);
-  const [userCameraOn, setUserCameraOn] = useState(false);
   const [liveModeStatus, setLiveModeStatus] = useState('idle'); // 'idle' | 'connecting' | 'connected' | 'fallback'
   const [liveUserCaption, setLiveUserCaption] = useState('');
   const [liveAiCaption, setLiveAiCaption] = useState('');
@@ -1537,10 +1746,11 @@ export default function App() {
   const rawTtsCacheRef = useRef(new Map());
   const prewarmedOpeningsRef = useRef(new Map());
   const recognitionRef = useRef(null);
+  const shouldKeepListeningRef = useRef(false);
+  const dictatedBaseTextRef = useRef('');
+  const recognitionRestartTimerRef = useRef(null);
 
   // Video Call & Live WebSocket Refs
-  const userVideoRef = useRef(null);
-  const userMediaStreamRef = useRef(null);
   const analyserRef = useRef(null);
   const lipSyncRafRef = useRef(null);
   const liveSessionPromiseRef = useRef(null);
@@ -1575,6 +1785,11 @@ export default function App() {
   const currentCefrLevel = useMemo(
     () => CEFR_LEVELS.find((l) => l.code === norwegianLevel) || CEFR_LEVELS[1],
     [norwegianLevel]
+  );
+
+  const levelTopics = useMemo(
+    () => getExamTopics(currentCefrLevel.code),
+    [currentCefrLevel]
   );
 
   useEffect(() => {
@@ -1725,18 +1940,7 @@ export default function App() {
       setTalkingHeadError('');
 
       try {
-        const head = new TalkingHead(container, {
-          lipsyncModules: [],
-          lipsyncLang: 'no',
-          cameraView: 'head',
-          cameraDistance: 0,
-          cameraY: 0.02,
-          lightAmbientIntensity: 2.2,
-          lightDirectIntensity: 28,
-          lightSpotIntensity: 0,
-          avatarMood: 'happy',
-          pcmSampleRate: 24000
-        });
+        const head = new TalkingHead(container, TALKINGHEAD_RENDER_OPTIONS);
 
         // Pre-register static lipsync processors (Norwegian primary + German/English fallback)
         head.lipsync['no'] = new LipsyncNo();
@@ -2109,6 +2313,7 @@ export default function App() {
     }
 
     stopSpeaking();
+    setAudioError('');
 
     // Unlock AudioContext immediately on user interaction
     const ctx = ensureAudioContext();
@@ -2402,41 +2607,10 @@ export default function App() {
       } catch (e) {}
       liveOutputCtxRef.current = null;
     }
-    if (userMediaStreamRef.current) {
-      userMediaStreamRef.current.getTracks().forEach((t) => t.stop());
-      userMediaStreamRef.current = null;
-    }
-    setUserCameraOn(false);
+    stopMicrophone();
     setLiveModeStatus('idle');
     setIsListening(false);
     stopLipSyncLoop();
-  };
-
-  const toggleUserWebcam = async () => {
-    if (userCameraOn) {
-      if (userMediaStreamRef.current) {
-        userMediaStreamRef.current.getTracks().forEach((t) => t.stop());
-        userMediaStreamRef.current = null;
-      }
-      setUserCameraOn(false);
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: 320, height: 240 },
-        audio: false
-      });
-      userMediaStreamRef.current = stream;
-      setUserCameraOn(true);
-      setTimeout(() => {
-        if (userVideoRef.current) {
-          userVideoRef.current.srcObject = stream;
-        }
-      }, 60);
-    } catch (err) {
-      setSpeechError('Kamera ikke tilgjengelig i forhåndsvisning');
-    }
   };
 
   const GEMINI_TEXT_MODELS = [
@@ -2590,28 +2764,27 @@ Return strict JSON with:
     return promise;
   };
 
-  // Automatically pre-warm ALL preset personas (e.g. Sander & Marte) on landing, plus active selection on icebreaker
+  // Pre-warm only the active/selected persona on landing & icebreaker to save Gemini TTS quota
   useEffect(() => {
     if (step === 'onboarding') {
-      PRESET_PERSONAS.forEach((persona) => {
-        const defaultTopic = persona.topics?.[0];
-        if (defaultTopic) {
-          prewarmVideoOpening(persona, defaultTopic, currentCefrLevel);
-        }
-      });
+      const activePersona = selectedPersona || PRESET_PERSONAS[0];
+      const defaultTopic = levelTopics[0];
+      if (activePersona && defaultTopic) {
+        prewarmVideoOpening(activePersona, defaultTopic, currentCefrLevel);
+      }
       return;
     }
 
     if (step === 'icebreaker') {
       const activePersona = selectedPersona || PRESET_PERSONAS[0];
-      const personaTopics = activePersona.topics || PRESET_PERSONAS[0].topics;
+      const personaTopics = levelTopics;
       const activeTopic =
         selectedTopic && personaTopics.some((t) => t.id === selectedTopic.id)
           ? selectedTopic
           : personaTopics[0];
       prewarmVideoOpening(activePersona, activeTopic, currentCefrLevel);
     }
-  }, [step, selectedPersona, selectedTopic, currentCefrLevel]);
+  }, [step, selectedPersona, selectedTopic, currentCefrLevel, levelTopics]);
 
   const startLiveVideoCall = async (personaOverride = null, topicOverride = null) => {
     ensureAudioContext();
@@ -2624,7 +2797,7 @@ Return strict JSON with:
     const effectiveRate = Number(
       Math.max(0.7, Math.min(1.15, playbackSpeed * activeLevel.paceRate)).toFixed(2)
     );
-    const personaTopics = activePersona.topics || PRESET_PERSONAS[0].topics;
+    const personaTopics = levelTopics;
     const matchingSelectedTopic =
       selectedTopic && personaTopics.some((t) => t.id === selectedTopic.id)
         ? selectedTopic
@@ -2687,12 +2860,14 @@ Return strict JSON with:
 
   // Handle spoken/typed turn while inside Video Call mode
   const handleVideoCallTurn = async (textToSubmit) => {
+    stopMicrophone();
     const trimmed = (textToSubmit || inputText).trim();
     if (!trimmed || isGenerating) return;
 
     ensureAudioContext();
     stopSpeaking();
     setInputText('');
+    setSpeechError(null);
     setLiveUserCaption(trimmed);
     setIsGenerating(true);
 
@@ -2710,12 +2885,13 @@ Return strict JSON with:
     try {
       result = await callGeminiRoleplayEngine(trimmed);
     } catch (err) {
-      result = evaluateNorwegianTurnLocally(
-        trimmed,
-        selectedPersona,
-        selectedTopic,
-        turnCount
-      );
+      console.warn('[MeoLingo] Gemini roleplay request failed:', err);
+      setLiveAiCaption('Gemini kunne ikke svare. Kontroller modell og API-nøkkel, og prøv igjen.');
+      setLiveAiTranslation(err.message);
+      setSpeechError(`Gemini kunne ikke svare (${err.message}). Kontroller modell og API-nøkkel.`);
+      setInputText(trimmed);
+      setIsGenerating(false);
+      return;
     }
 
     awardPracticeXp(result.xpEarned || 20);
@@ -2756,13 +2932,29 @@ Return strict JSON with:
   // ==========================================
   // 6. MICROPHONE SPEECH-TO-TEXT (WEB SPEECH API + FALLBACK)
   // ==========================================
+  const stopMicrophone = () => {
+    shouldKeepListeningRef.current = false;
+    if (recognitionRestartTimerRef.current) {
+      clearTimeout(recognitionRestartTimerRef.current);
+      recognitionRestartTimerRef.current = null;
+    }
+    if (recognitionRef.current) {
+      const activeRecognition = recognitionRef.current;
+      recognitionRef.current = null;
+      activeRecognition.onresult = null;
+      activeRecognition.onerror = null;
+      activeRecognition.onend = null;
+      try {
+        activeRecognition.stop();
+      } catch {}
+    }
+    setIsListening(false);
+  };
+
   const toggleMicrophone = () => {
     setSpeechError(null);
-    if (isListening) {
-      if (recognitionRef.current) {
-        recognitionRef.current.stop();
-      }
-      setIsListening(false);
+    if (isListening || shouldKeepListeningRef.current) {
+      stopMicrophone();
       return;
     }
 
@@ -2782,49 +2974,106 @@ Return strict JSON with:
       return;
     }
 
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.lang = 'nb-NO';
-      recognition.interimResults = true;
-      recognition.continuous = false;
+    stopSpeaking();
+    shouldKeepListeningRef.current = true;
+    dictatedBaseTextRef.current = inputText.trim();
 
-      recognition.onstart = () => {
-        setIsListening(true);
-      };
+    const startRecognitionSession = () => {
+      if (!shouldKeepListeningRef.current) return;
 
-      recognition.onresult = (event) => {
-        let transcript = '';
-        for (let i = 0; i < event.results.length; i++) {
-          transcript += event.results[i][0].transcript;
-        }
-        setInputText(transcript);
-      };
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.lang = 'nb-NO';
+        recognition.interimResults = true;
+        recognition.continuous = true;
 
-      recognition.onerror = () => {
-        // Graceful fallback if mic permission is blocked inside iframe preview
+        let latestSessionFinal = '';
+        let latestSessionInterim = '';
+
+        recognition.onstart = () => {
+          setIsListening(true);
+        };
+
+        recognition.onresult = (event) => {
+          if (!shouldKeepListeningRef.current) return;
+          let finalChunk = '';
+          let interimChunk = '';
+          for (let i = 0; i < event.results.length; i++) {
+            const text = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              finalChunk += text;
+            } else {
+              interimChunk += text;
+            }
+          }
+          latestSessionFinal = finalChunk.trim();
+          latestSessionInterim = interimChunk.trim();
+
+          const combined = [
+            dictatedBaseTextRef.current,
+            latestSessionFinal,
+            latestSessionInterim
+          ]
+            .filter(Boolean)
+            .join(' ');
+          setInputText(combined);
+        };
+
+        recognition.onerror = (event) => {
+          // Ignore silence/abort events so the user is never cut off mid-thought
+          if (event?.error === 'no-speech' || event?.error === 'aborted') {
+            return;
+          }
+          shouldKeepListeningRef.current = false;
+          recognitionRef.current = null;
+          const fallbackPhrase =
+            currentHints?.[0]?.no ||
+            'Jeg synes det er veldig gøy å øve på å snakke norsk med deg!';
+          if (!dictatedBaseTextRef.current) {
+            setInputText(fallbackPhrase);
+          }
+          setSpeechError(
+            'Mikrofon i forhåndsvisning simulert – satte inn talefrase!'
+          );
+          setIsListening(false);
+        };
+
+        recognition.onend = () => {
+          const committed = [
+            dictatedBaseTextRef.current,
+            latestSessionFinal,
+            latestSessionInterim
+          ]
+            .filter(Boolean)
+            .join(' ');
+          dictatedBaseTextRef.current = committed;
+
+          if (shouldKeepListeningRef.current) {
+            recognitionRestartTimerRef.current = setTimeout(() => {
+              startRecognitionSession();
+            }, 100);
+          } else {
+            recognitionRef.current = null;
+            setIsListening(false);
+          }
+        };
+
+        recognitionRef.current = recognition;
+        recognition.start();
+      } catch (err) {
+        shouldKeepListeningRef.current = false;
+        recognitionRef.current = null;
         const fallbackPhrase =
           currentHints?.[0]?.no ||
-          'Jeg synes det er veldig gøy å øve på å snakke norsk med deg!';
-        setInputText(fallbackPhrase);
-        setSpeechError(
-          'Mikrofon i forhåndsvisning simulert – satte inn talefrase!'
-        );
+          'Jeg vil gjerne bestille en kaffe og øve på dialekt!';
+        if (!dictatedBaseTextRef.current) {
+          setInputText(fallbackPhrase);
+        }
         setIsListening(false);
-      };
+      }
+    };
 
-      recognition.onend = () => {
-        setIsListening(false);
-      };
-
-      recognitionRef.current = recognition;
-      recognition.start();
-    } catch (err) {
-      const fallbackPhrase =
-        currentHints?.[0]?.no ||
-        'Jeg vil gjerne bestille en kaffe og øve på dialekt!';
-      setInputText(fallbackPhrase);
-      setIsListening(false);
-    }
+    startRecognitionSession();
   };
 
   // ==========================================
@@ -2849,11 +3098,9 @@ Return strict JSON with:
 
     const baseTemplate = isStavanger
       ? PRESET_PERSONAS[0]
-      : isTronder
+      : isTronder || isNord
       ? PRESET_PERSONAS[1]
-      : isNord
-      ? PRESET_PERSONAS[2]
-      : PRESET_PERSONAS[3];
+      : PRESET_PERSONAS[2];
 
     const customPersona = {
       ...baseTemplate,
@@ -2909,9 +3156,9 @@ Return strict JSON with:
   };
 
   const handleSurpriseTopic = () => {
-    const topics = selectedPersona.topics || PRESET_PERSONAS[0].topics;
+    const topics = levelTopics;
     const randomTopic = topics[Math.floor(Math.random() * topics.length)];
-    startConversationWithTopic(randomTopic);
+    startLiveVideoCall(selectedPersona, randomTopic);
   };
 
   // ==========================================
@@ -2921,13 +3168,16 @@ Return strict JSON with:
     const systemPrompt = `You are "${selectedPersona.name}", a ${selectedPersona.age}-year-old ${selectedPersona.job} from ${selectedPersona.city}, Norway.
 You speak authentic ${selectedPersona.dialectName} dialect with a "${selectedPersona.vibe}" personality.
 Signature dialect words you naturally use: ${(selectedPersona.signatureWords || []).join(', ')}.
-Current conversation topic: "${selectedTopic?.title} - ${selectedTopic?.subtitle}".
+${selectedPersona.expertisePrompt ? `Professional background: ${selectedPersona.expertisePrompt}` : ''}
+Opening scenario (starting context only, not a required topic): "${selectedTopic?.title} - ${selectedTopic?.subtitle}".
 
 IMPORTANT — Learner's target Norwegian proficiency level: ${currentCefrLevel.code} (${currentCefrLevel.label}).
 ${currentCefrLevel.llmInstruction}
 
-The user is learning Norwegian and just said: "${userMessage}".
-Evaluate their Norwegian message and respond in character, strictly matching the ${currentCefrLevel.code} complexity and pacing rules above.
+The user is learning Norwegian. Evaluate their latest message and respond in character, strictly matching the ${currentCefrLevel.code} complexity and pacing rules above.
+Follow the meaning and subject of the latest user message, including any change of topic. The opening scenario is only context for the first exchange; do not steer the conversation back to it unless the user does.
+Respond specifically to what the user said. Do not reuse a previous question, repeat the same anecdote, or keep returning to rain, coffee, or another earlier topic. Let the conversation develop naturally from the user's latest contribution.
+Use specialist knowledge only when it is relevant to the user's message; never force your professional subject into an unrelated conversation.
 Return a strict JSON object with these properties:
 - score: integer from 0 to 100 evaluating grammar, vocabulary, and effort.
 - grammarCorrection: string showing the corrected Norwegian sentence (pay attention to V2 word order inversions, en/ei/et noun genders, and definite suffixes). If already perfect, repeat their sentence with proper punctuation.
@@ -3018,12 +3268,14 @@ Return a strict JSON object with these properties:
 
   const handleSendUserTurn = async (e) => {
     if (e) e.preventDefault();
+    stopMicrophone();
     const trimmed = inputText.trim();
     if (!trimmed || isGenerating) return;
 
     ensureAudioContext();
     stopSpeaking();
     setInputText('');
+    setSpeechError(null);
     setIsGenerating(true);
 
     const userMsgId = `user-${Date.now()}`;
@@ -3044,14 +3296,14 @@ Return a strict JSON object with these properties:
     try {
       result = await callGeminiRoleplayEngine(trimmed);
     } catch (err) {
-      // Seamless, intelligent local multi-turn fallback simulation
-      await new Promise((r) => setTimeout(r, 650));
-      result = evaluateNorwegianTurnLocally(
-        trimmed,
-        selectedPersona,
-        selectedTopic,
-        turnCount
+      console.warn('[MeoLingo] Gemini roleplay request failed:', err);
+      setSpeechError(
+        `Gemini kunne ikke svare (${err.message}). Kontroller modell og API-nøkkel, og prøv igjen.`
       );
+      setMessages((prev) => prev.filter((message) => message.id !== userMsgId));
+      setInputText(trimmed);
+      setIsGenerating(false);
+      return;
     }
 
     // Update XP & Level check
@@ -3163,18 +3415,25 @@ Return a strict JSON object with these properties:
 
   const LANDING_PERSONA_EN = {
     sander: {
-      badge: 'Western Norway',
-      job: 'Offshore Worker',
+      badge: 'University of Stavanger',
+      job: 'Professor of Equity Risk',
       dialectName: 'Stavanger',
       description:
-        'Works two weeks on an offshore platform in the North Sea and has four weeks off in Stavanger. Loves coffee, surfing at Jæren, and a good chat.'
+        'Teaches equity risk at the University of Stavanger and analyzes stocks. He is comfortable talking about Oil&Gas, Shipping, Momentum Investing. Happy to discuss other topics too.'
     },
     marte: {
-      badge: 'Trøndelag',
-      job: 'NTNU Student',
-      dialectName: 'Trøndersk',
+      badge: 'Norwegian Exam',
+      job: 'Norwegian Language Assessor',
+      dialectName: 'Bokmål',
       description:
-        'Studies marine technology in Trondheim and volunteers at Studentersamfundet. Speaks authentic Trøndersk with local contractions like "æ" and "itj".'
+        'Experienced Norwegian spoken language exam assessor. Speaks clear standard Bokmål and guides you through typical examination topics.'
+    },
+    maja: {
+      badge: 'Oslo',
+      job: 'Petroleum Engineer',
+      dialectName: 'Bokmål / Oslo',
+      description:
+        'Works as a petroleum engineer in Oslo and is interested in energy, technology, and how the industry is changing.'
     }
   };
 
@@ -3241,27 +3500,6 @@ Return a strict JSON object with these properties:
 
               <button
                 type="button"
-                onClick={() => scrollToLandingSection('landing-partners')}
-                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-all"
-              >
-                <Play className="w-4 h-4" />
-                <span>Practice</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowGlossary(true);
-                  setNewGlossaryCount(0);
-                }}
-                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800/60 font-medium text-sm transition-all"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>Grammar</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => {
                   setShowGlossary(true);
                   setNewGlossaryCount(0);
@@ -3298,31 +3536,13 @@ Return a strict JSON object with these properties:
         <header className="sticky top-0 z-30 bg-[#0a1324]/90 backdrop-blur-md border-b border-slate-800/80 px-4 sm:px-6 py-3">
           <div
             className={`${
-              step === 'onboarding' ? 'max-w-[1220px]' : 'max-w-5xl'
+              step === 'onboarding' ? 'max-w-[1440px]' : 'max-w-5xl'
             } mx-auto flex items-center justify-between gap-2 sm:gap-4`}
           >
             {/* Left: Back/Brand (or Voice & Subtitles Pill on Landing Desktop) */}
             <div className="flex items-center gap-2.5">
-              {step !== 'onboarding' && (
-                <button
-                  onClick={() => {
-                    stopSpeaking();
-                    if (step === 'videocall') cleanupLiveCallSession();
-                    setStep(
-                      step === 'videocall' || step === 'chat'
-                        ? 'icebreaker'
-                        : 'onboarding'
-                    );
-                  }}
-                  className="p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700/70 transition-all text-slate-200"
-                  title="Back"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-              )}
-
-              {/* Brand button: shown on non-onboarding steps or mobile/tablet */}
               <button
+                type="button"
                 onClick={() => {
                   stopSpeaking();
                   if (step === 'videocall') cleanupLiveCallSession();
@@ -3330,8 +3550,16 @@ Return a strict JSON object with these properties:
                 }}
                 className={`${
                   step === 'onboarding' ? 'flex lg:hidden' : 'flex'
-                } items-center gap-2.5 group text-left`}
+                } items-center gap-2.5 group text-left rounded-xl ${
+                  step !== 'onboarding'
+                    ? 'px-2.5 py-1.5 bg-slate-800/80 hover:bg-slate-700/90 border border-slate-700/70 transition-all'
+                    : ''
+                }`}
+                title={step !== 'onboarding' ? 'Back to main page' : 'Speak Norwegian!'}
               >
+                {step !== 'onboarding' && (
+                  <ChevronLeft className="w-5 h-5 text-slate-200 group-hover:-translate-x-0.5 transition-transform" />
+                )}
                 <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center text-slate-950 font-black text-base shadow-sm group-hover:brightness-110 transition-all">
                   🇳🇴
                 </div>
@@ -3340,11 +3568,6 @@ Return a strict JSON object with these properties:
                 </span>
               </button>
 
-              {/* Voice & Subtitles badge */}
-              <div className="hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/70 border border-slate-700/70 text-slate-300 text-[11px] font-bold uppercase tracking-wider">
-                <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Voice & Subtitles</span>
-              </div>
             </div>
 
             {/* Right / Center Gamification Pills & Actions */}
@@ -3415,34 +3638,6 @@ Return a strict JSON object with these properties:
                     {hearts}
                   </span>
                 )}
-              </button>
-
-              {/* Open Glossary CTA */}
-              <button
-                onClick={() => {
-                  setShowGlossary(true);
-                  setNewGlossaryCount(0);
-                }}
-                className="relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-md shadow-amber-500/20 transition-all"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span className="hidden md:inline">Open Glossary</span>
-                <span className="bg-amber-950/15 px-1.5 py-0.5 rounded-full text-[11px] font-black">
-                  {glossary.length}
-                </span>
-                {newGlossaryCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow animate-bounce">
-                    +{newGlossaryCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                onClick={() => setShowSettings(true)}
-                className="p-2 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700/80 transition-all"
-                title="Settings & Gemini API Key"
-              >
-                <Settings className="w-4 h-4" />
               </button>
 
               {/* Account / Auth Button */}
@@ -3518,21 +3713,27 @@ Return a strict JSON object with these properties:
           </div>
         )}
 
+        {audioError && (
+          <div role="alert" className="bg-rose-900 text-white text-center px-4 py-3 text-sm font-semibold">
+            {audioError}
+          </div>
+        )}
+
         {/* ==========================================
             MAIN CONTENT AREA
            ========================================== */}
         <main
           className={`flex-1 ${
-            step === 'onboarding' ? 'max-w-[1220px]' : 'max-w-5xl'
-          } w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 flex flex-col`}
+            step === 'onboarding' ? 'max-w-[1440px] py-3 sm:py-4' : 'max-w-5xl py-5 sm:py-6'
+          } w-full mx-auto px-4 sm:px-6 flex flex-col`}
         >
           {/* ==========================================
               STEP 1: PERSONA & DIALECT BUILDER (ONBOARDING)
              ========================================== */}
           {step === 'onboarding' && (
-            <div className="space-y-6 animate-fadeIn">
+            <div className="space-y-4 animate-fadeIn">
               {/* Hero Banner with Norwegian Fjord Illustration */}
-              <section className="relative rounded-3xl border border-slate-700/70 overflow-hidden shadow-2xl shadow-black/40 min-h-[250px] sm:min-h-[275px] flex items-center bg-[#0c172b]">
+              <section className="relative rounded-3xl border border-slate-700/70 overflow-hidden shadow-2xl shadow-black/40 min-h-[220px] sm:min-h-[210px] flex items-center bg-[#0c172b]">
                 {/* Scenic Fjord Backdrop */}
                 <div className="absolute inset-0">
                   <NorwegianFjordBackdrop />
@@ -3558,7 +3759,7 @@ Return a strict JSON object with these properties:
                 </button>
 
                 {/* Hero Copy & CTA */}
-                <div className="relative z-10 p-6 sm:p-8 md:p-10 max-w-xl space-y-4">
+                <div className="relative z-10 p-5 sm:p-6 md:p-8 max-w-xl space-y-3">
                   <h1 className="text-3xl sm:text-[2.35rem] font-extrabold text-white tracking-tight leading-[1.12]">
                     Learn real spoken
                     <br />
@@ -3578,9 +3779,9 @@ Return a strict JSON object with these properties:
               {/* Norwegian CEFR Proficiency Level Selector (A1 - C1) */}
               <section
                 id="landing-levels"
-                className="rounded-3xl bg-[#0c1629]/90 border border-slate-800/90 p-5 shadow-xl shadow-black/25 space-y-4"
+                className="rounded-3xl bg-[#0c1629]/90 border border-slate-800/90 p-4 shadow-xl shadow-black/25 space-y-3"
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <div className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-white">
                       <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
@@ -3598,7 +3799,7 @@ Return a strict JSON object with these properties:
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {CEFR_LEVELS.map((lvl) => {
                     const active = norwegianLevel === lvl.code;
                     return (
@@ -3606,7 +3807,7 @@ Return a strict JSON object with these properties:
                         key={lvl.code}
                         type="button"
                         onClick={() => setNorwegianLevel(lvl.code)}
-                        className={`relative rounded-2xl p-4 text-left transition-all overflow-hidden min-h-[104px] flex flex-col justify-between ${
+                        className={`relative rounded-2xl p-3 text-left transition-all overflow-hidden min-h-[88px] flex flex-col justify-between ${
                           active
                             ? 'bg-gradient-to-br from-emerald-500/25 via-emerald-600/15 to-teal-950/60 border-2 border-emerald-400 shadow-[0_0_24px_rgba(16,185,129,0.28)]'
                             : 'bg-[#111e36]/90 border border-slate-700/60 hover:border-slate-500/80 hover:bg-[#14233f]'
@@ -3653,31 +3854,32 @@ Return a strict JSON object with these properties:
                 </div>
               </section>
 
-              {/* Bottom Dashboard Grid: Character Cards + Right Progress/Quick Actions */}
+              {/* Bottom Dashboard Grid: Character Cards */}
               <section
                 id="landing-partners"
-                className="grid grid-cols-1 xl:grid-cols-[1fr_1fr_275px] gap-5 items-stretch"
+                className="grid grid-cols-1 gap-4 items-start"
               >
                 {/* Preset Character Cards (Crisp Light Cards) */}
-                {PRESET_PERSONAS.map((persona) => {
+                <div className="grid min-w-0 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 auto-rows-fr gap-4 items-stretch">
+                  {PRESET_PERSONAS.map((persona) => {
                   const enCopy = LANDING_PERSONA_EN[persona.id];
                   const isPreviewPlaying =
                     activeAudioId === `preview-${persona.id}` && isPlayingAudio;
                   return (
                     <div
                       key={persona.id}
-                      className="bg-[#f3f6fb] text-slate-900 rounded-3xl p-5 shadow-xl shadow-black/35 border border-white/70 flex flex-col justify-between gap-4 transition-transform duration-200 hover:-translate-y-0.5"
+                      className="h-full min-w-0 bg-[#f3f6fb] text-slate-900 rounded-3xl p-4 shadow-xl shadow-black/35 border border-white/70 flex flex-col justify-between gap-3 transition-transform duration-200 hover:-translate-y-0.5"
                     >
-                      <div className="flex flex-col sm:flex-row gap-4">
-                        {/* Portrait */}
-                        <div className="w-full sm:w-32 h-44 sm:h-40 rounded-2xl overflow-hidden shrink-0 shadow-md bg-slate-200">
-                          <PersonaPortrait persona={persona} />
+                      <div className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row">
+                        {/* Video Call Avatar Preview */}
+                        <div className="h-36 w-full shrink-0 overflow-hidden rounded-2xl shadow-md lg:h-32 lg:w-24">
+                          <PersonaAvatarPreview persona={persona} />
                         </div>
 
                         {/* Persona Details */}
-                        <div className="flex-1 min-w-0 flex flex-col">
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
+                        <div className="flex min-w-0 flex-1 flex-col">
+                          <div className="flex min-w-0 items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
                               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-bold">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                                 Available now
@@ -3685,9 +3887,9 @@ Return a strict JSON object with these properties:
                               <h2 className="text-xl font-extrabold text-slate-900 mt-1 leading-tight">
                                 {persona.name} ({persona.age})
                               </h2>
-                              <p className="text-xs font-semibold text-slate-600 flex items-center gap-1 mt-0.5">
+                              <p className="mt-0.5 flex min-w-0 items-start gap-1 text-xs font-semibold text-slate-600">
                                 <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                <span className="truncate">
+                                <span className="min-w-0 break-words leading-snug">
                                   {enCopy?.job || persona.job} • {persona.city}
                                 </span>
                               </p>
@@ -3715,202 +3917,67 @@ Return a strict JSON object with these properties:
                             </button>
                           </div>
 
-                          <p className="text-xs text-slate-600 leading-relaxed mt-2.5">
+                          <p className="mt-2 break-words text-xs leading-relaxed text-slate-600">
                             {enCopy?.description || persona.description}
                           </p>
 
                           {/* Signature Dialect Words */}
-                          <div className="mt-3">
-                            <span className="text-[11px] font-bold text-slate-700 block mb-1.5">
-                              Signature dialect words:
-                            </span>
-                            <div className="flex flex-wrap gap-1.5">
-                              {persona.signatureWords.map((word) => (
-                                <span
-                                  key={word}
-                                  className="px-2 py-0.5 rounded-lg bg-slate-200/85 text-slate-700 text-[11px] font-bold"
-                                >
-                                  «{word}»
-                                </span>
-                              ))}
+                          {persona.id !== 'marte' && (
+                            <div className="mt-2">
+                              <span className="text-[11px] font-bold text-slate-700 block mb-1">
+                                Signature dialect words:
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {persona.signatureWords.map((word) => (
+                                  <span
+                                    key={word}
+                                    className="break-words rounded-lg bg-slate-200/85 px-2 py-0.5 text-[11px] font-bold text-slate-700"
+                                  >
+                                    «{word}»
+                                  </span>
+                                ))}
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </div>
                       </div>
 
                       {/* Select Persona & Video Call Buttons */}
-                      <div className="flex items-center gap-2.5 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => handleSelectPersona(persona)}
-                          className="flex-1 py-2.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-sm shadow-md shadow-emerald-500/25 transition-all flex items-center justify-center gap-2 active:scale-[0.98]"
-                        >
-                          <Play className="w-4 h-4 fill-white" />
-                          <span>Chat & Speak</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const defaultTopic =
-                              persona.topics?.[0] || PRESET_PERSONAS[0].topics[0];
-                            startLiveVideoCall(persona, defaultTopic);
-                          }}
-                          className="py-2.5 px-4 rounded-2xl bg-slate-200/90 hover:bg-slate-300 text-slate-800 font-bold text-sm transition-all flex items-center justify-center gap-1.5 active:scale-[0.98]"
-                          title={`Start live video call with ${persona.name}`}
-                        >
-                          <Video className="w-4 h-4 text-slate-700" />
-                          <span>Video Call</span>
-                        </button>
-                      </div>
+                      {persona.id === 'marte' ? (
+                        <div className="flex flex-col gap-2 pt-1">
+                          <p className="text-[11px] font-medium leading-snug text-emerald-900 bg-emerald-50 border border-emerald-200/80 rounded-xl px-2.5 py-1.5">
+                            Use this for Norwegian spoken language test training using typical examination topics.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectPersona(persona)}
+                            className="flex min-w-0 items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-3 py-2.5 text-sm font-bold text-white shadow-md shadow-emerald-500/25 transition-all active:scale-[0.98] hover:bg-emerald-400"
+                            title="Start Norwegian spoken language test training with Marte"
+                          >
+                            <Video className="w-4 h-4 text-white" />
+                            <span className="break-words text-center leading-tight">Video Call</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const defaultTopic =
+                                levelTopics[0];
+                              startLiveVideoCall(persona, defaultTopic);
+                            }}
+                            className="flex w-full min-w-0 items-center justify-center gap-2 rounded-2xl bg-violet-600 hover:bg-violet-500 px-3 py-2.5 text-sm font-extrabold text-white border-b-4 border-violet-800 active:border-b-0 active:translate-y-0.5 transition-all shadow-[0_0_16px_rgba(139,92,246,0.25)]"
+                            title={`Start live video call with ${persona.name}`}
+                          >
+                            <Video className="w-4 h-4 text-white" />
+                            <span className="break-words text-center leading-tight">Video Call</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
-                })}
-
-                {/* Right Column: Your Progress, Streak Reward & Quick Actions */}
-                <div
-                  id="landing-progress"
-                  className="grid grid-cols-1 sm:grid-cols-3 xl:grid-cols-1 gap-4"
-                >
-                  {/* Your Progress Card */}
-                  <div className="rounded-3xl bg-[#0e1a30] border border-slate-700/60 p-4 flex flex-col justify-between shadow-xl shadow-black/25">
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <div className="flex items-center gap-2 text-sm font-bold text-white">
-                        <BarChart3 className="w-4 h-4 text-emerald-400" />
-                        <span>Your Progress</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowGlossary(true);
-                          setNewGlossaryCount(0);
-                        }}
-                        className="text-[11px] font-semibold text-sky-400 hover:text-sky-300 transition-colors"
-                      >
-                        Glossary →
-                      </button>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                      {/* Circular Progress Ring */}
-                      <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
-                        <svg className="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
-                          <circle
-                            cx="40"
-                            cy="40"
-                            r={progressRingRadius}
-                            fill="none"
-                            stroke="#1e293b"
-                            strokeWidth="7"
-                          />
-                          <circle
-                            cx="40"
-                            cy="40"
-                            r={progressRingRadius}
-                            fill="none"
-                            stroke="#10b981"
-                            strokeWidth="7"
-                            strokeLinecap="round"
-                            strokeDasharray={progressRingCircumference}
-                            strokeDashoffset={progressRingOffset}
-                            className="transition-all duration-500"
-                          />
-                        </svg>
-                        <span className="absolute text-base font-extrabold text-white">
-                          {displayProgressPct}%
-                        </span>
-                      </div>
-
-                      {/* Skill Checklist */}
-                      <div className="space-y-1.5 text-xs font-semibold text-slate-300">
-                        <div className="flex items-center gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                          <span>Vocabulary ({glossary.length})</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                          <span>Grammar Coach</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                          <span>Speaking ({currentCefrLevel.code})</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 pt-2.5 border-t border-slate-800/90 flex items-center justify-between text-xs">
-                      <span className="inline-flex items-center gap-1 text-slate-300 font-semibold">
-                        <Flame className="w-3.5 h-3.5 text-orange-400 fill-orange-400" />
-                        {xp} XP earned
-                      </span>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-bold text-[11px]">
-                        Lvl {currentLevelObj.level}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Keep Going Streak Card */}
-                  <div className="rounded-3xl bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 p-4 shadow-xl shadow-indigo-950/50 flex flex-col justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
-                      <div className="w-9 h-9 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
-                        <Trophy className="w-5 h-5 text-amber-300" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-extrabold text-white leading-tight">
-                          Keep going!
-                        </h3>
-                        <p className="text-xs text-indigo-100/90 mt-0.5">
-                          {streak > 0
-                            ? `You're on a ${streak}-day streak.`
-                            : 'Complete a turn today to start your streak!'}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectPersona(PRESET_PERSONAS[0])}
-                      className="w-full py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center justify-center gap-1 transition-all"
-                    >
-                      <span>Continue practicing</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Quick Actions Card */}
-                  <div className="rounded-3xl bg-[#0e1a30] border border-slate-700/60 p-4 shadow-xl shadow-black/25">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
-                      Quick Actions
-                    </h3>
-                    <div className="space-y-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowGlossary(true);
-                          setNewGlossaryCount(0);
-                        }}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all text-left"
-                      >
-                        <BookOpen className="w-3.5 h-3.5 text-amber-400" />
-                        <span>Open Glossary</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowSettings(true)}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all text-left"
-                      >
-                        <SlidersHorizontal className="w-3.5 h-3.5 text-sky-400" />
-                        <span>Voice & API Settings</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => scrollToLandingSection('landing-levels')}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-all text-left"
-                      >
-                        <Settings className="w-3.5 h-3.5 text-emerald-400" />
-                        <span>Adjust Level</span>
-                      </button>
-                    </div>
-                  </div>
+                  })}
                 </div>
               </section>
             </div>
@@ -3920,41 +3987,33 @@ Return a strict JSON object with these properties:
             STEP 2: MULTIPLE-CHOICE TOPIC STARTER (ICEBREAKER CARD)
            ========================================== */}
         {step === 'icebreaker' && (
-          <div className="space-y-6 max-w-3xl mx-auto w-full animate-fadeIn">
+          <div className="space-y-5 max-w-5xl mx-auto w-full animate-fadeIn rounded-3xl bg-[#0c172b] border border-slate-700/80 p-3 sm:p-5 shadow-2xl shadow-black/25">
             {/* Persona Banner */}
-            <div className="bg-white rounded-3xl border-2 border-slate-200 border-b-4 p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="bg-[#16253d] rounded-2xl border-2 border-slate-700 p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-4">
                 <div
-                  className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${selectedPersona.avatarBg} flex items-center justify-center text-4xl border-b-4 border-black/15 shrink-0`}
+                  className={`w-16 h-16 rounded-2xl bg-gradient-to-br ${selectedPersona.avatarBg} flex items-center justify-center text-4xl border-b-4 border-black/15 shrink-0 shadow-[0_0_24px_rgba(52,211,153,0.2)]`}
                 >
                   {selectedPersona.emoji}
                 </div>
                 <div>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold mb-1">
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300 text-xs font-extrabold mb-1">
                     Steg 2: Velg samtalestarter
                   </div>
-                  <h2 className="text-xl sm:text-2xl font-black text-slate-800">
+                  <h2 className="text-xl sm:text-2xl font-black text-white rounded-2xl border-2 border-emerald-300/80 bg-slate-900/65 px-4 py-2 shadow-[0_0_18px_rgba(52,211,153,0.2)]">
                     Hva vil du snakke med {selectedPersona.name} om?
                   </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 font-medium">
-                    Dialekt: <strong className="text-slate-700">{selectedPersona.dialectName}</strong> • Personlighet:{' '}
-                    <span className="italic">{selectedPersona.vibe}</span>
+                  <p className="mt-2 rounded-xl border border-slate-600 bg-slate-800/80 px-3 py-2 text-xs sm:text-sm text-slate-300 font-medium">
+                    Dialekt: <strong className="text-white">{selectedPersona.dialectName}</strong> • Personlighet:{' '}
+                    <span className="italic text-slate-200">{selectedPersona.vibe}</span>
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
                 <button
-                  onClick={startLiveVideoCall}
-                  className="flex-1 sm:flex-initial px-4 py-3 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white font-extrabold text-sm border-b-4 border-indigo-700 active:border-b-0 active:translate-y-1 transition-all flex items-center justify-center gap-2"
-                >
-                  <Video className="w-4 h-4" />
-                  <span>Videosamtale</span>
-                </button>
-
-                <button
                   onClick={handleSurpriseTopic}
-                  className="flex-1 sm:flex-initial px-4 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-extrabold text-sm border-b-4 border-amber-600 active:border-b-0 active:translate-y-1 transition-all flex items-center justify-center gap-2"
+                  className="flex-1 sm:flex-initial px-4 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-extrabold text-sm border-b-4 border-amber-600 active:border-b-0 active:translate-y-1 transition-all flex items-center justify-center gap-2 shadow-[0_0_16px_rgba(251,191,36,0.2)]"
                 >
                   <Shuffle className="w-4 h-4" />
                   <span>Overrask meg!</span>
@@ -3962,35 +4021,38 @@ Return a strict JSON object with these properties:
               </div>
             </div>
 
-            {/* 4 Topic Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {(selectedPersona.topics || PRESET_PERSONAS[0].topics).map(
-                (topic, idx) => (
+            {/* Exam topic cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+              {levelTopics.map(
+                (topic) => (
                   <button
                     key={topic.id}
-                    onClick={() => startConversationWithTopic(topic)}
-                    className="text-left bg-white hover:bg-emerald-50/40 rounded-3xl border-2 border-slate-200 hover:border-emerald-400 border-b-4 p-5 flex flex-col justify-between gap-4 active:translate-y-1 transition-all group"
+                    onClick={() => startLiveVideoCall(selectedPersona, topic)}
+                    className="text-left bg-[#192940] hover:bg-[#1d304a] rounded-2xl border-2 border-slate-700 hover:border-emerald-400 border-b-4 p-3 sm:p-4 flex flex-row items-center gap-3 sm:gap-4 active:translate-y-1 transition-all group hover:shadow-[0_0_18px_rgba(52,211,153,0.18)]"
                   >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="w-12 h-12 rounded-2xl bg-slate-100 group-hover:bg-white border-2 border-slate-200 flex items-center justify-center">
-                          {renderTopicIcon(topic.icon)}
-                        </div>
-                        <span className="text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-xl bg-slate-100 text-slate-600">
-                          Tema #{idx + 1}
-                        </span>
-                      </div>
-                      <h3 className="text-lg font-black text-slate-800 group-hover:text-emerald-700 transition-colors">
+                    <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] shrink-0 rounded-2xl bg-slate-800/80 border border-slate-600/80 flex items-center justify-center text-4xl sm:text-[42px]">
+                      {topic.emoji || renderTopicIcon(topic.icon)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                        Nivå {currentCefrLevel.code} · Muntlig
+                      </span>
+                      <h3 className="text-base sm:text-lg font-black text-white group-hover:text-emerald-300 transition-colors leading-tight">
                         {topic.title}
                       </h3>
-                      <p className="text-sm text-slate-600 leading-relaxed">
+                      <p className="mt-1 text-xs sm:text-sm text-slate-300 leading-snug line-clamp-3">
                         {topic.subtitle}
                       </p>
-                    </div>
-
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-extrabold text-emerald-600">
-                      <span>Start muntlig rollespill</span>
-                      <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                      <div className="mt-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 px-3 py-2 flex items-center justify-between text-xs sm:text-sm font-extrabold transition-colors">
+                        <span className="flex items-center gap-1.5">
+                          Start muntlig rollespill
+                          <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                        </span>
+                        <span className="flex items-center gap-1 whitespace-nowrap">
+                          <Star className="w-4 h-4 fill-amber-300 text-amber-500" />
+                          +20 XP
+                        </span>
+                      </div>
                     </div>
                   </button>
                 )
@@ -4484,7 +4546,8 @@ Return a strict JSON object with these properties:
 
                 {speechError && (
                   <span className="text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
-                    🎤 {speechError}
+                    <AlertTriangle className="mr-1 inline h-3.5 w-3.5" />
+                    {speechError}
                   </span>
                 )}
               </div>
@@ -4697,33 +4760,6 @@ Return a strict JSON object with these properties:
                   )}
                 </div>
 
-                {/* Picture-in-Picture Self View */}
-                <div className="pointer-events-auto w-28 h-36 sm:w-36 sm:h-44 rounded-2xl bg-slate-900/90 border-2 border-white/20 shadow-2xl overflow-hidden flex flex-col items-center justify-center relative">
-                  {userCameraOn ? (
-                    <video
-                      ref={userVideoRef}
-                      autoPlay
-                      playsInline
-                      muted
-                      className="w-full h-full object-cover scale-x-[-1]"
-                    />
-                  ) : (
-                    <div className="text-center p-2 space-y-1">
-                      <div className="w-10 h-10 rounded-full bg-slate-800 mx-auto flex items-center justify-center text-lg">
-                        🧑‍🎓
-                      </div>
-                      <p className="text-[11px] font-bold text-slate-300">
-                        Deg (Norsk)
-                      </p>
-                      <button
-                        onClick={toggleUserWebcam}
-                        className="text-[10px] font-extrabold text-emerald-400 hover:underline"
-                      >
-                        Slå på kamera
-                      </button>
-                    </div>
-                  )}
-                </div>
               </div>
             </div>
 
@@ -4731,8 +4767,8 @@ Return a strict JSON object with these properties:
             {(liveUserCaption || liveAiCaption) && (
               <div className="bg-slate-950 border-t border-slate-800 px-3 py-2 space-y-1.5">
                 {liveUserCaption && (
-                  <div className="max-w-xl ml-auto bg-emerald-600/90 text-white px-2.5 py-1 rounded-xl rounded-br-sm text-[9px] sm:text-[10px] font-semibold border border-emerald-400/30 leading-tight">
-                    <span className="opacity-75 text-[8px] uppercase mr-1">
+                  <div className="max-w-xl ml-auto bg-emerald-600/90 text-white px-2.5 py-1 rounded-xl rounded-br-sm text-[18px] sm:text-[20px] font-semibold border border-emerald-400/30 leading-tight">
+                    <span className="opacity-75 text-[16px] uppercase mr-1">
                       Du sa:
                     </span>
                     «{liveUserCaption}»
@@ -4742,7 +4778,7 @@ Return a strict JSON object with these properties:
                 {liveAiCaption && (
                   <div className="max-w-2xl mx-auto bg-slate-900/90 border border-white/10 rounded-xl px-3 py-1.5 text-center space-y-0.5">
                     <div className="flex items-center justify-center gap-1.5">
-                      <span className="text-[9px] font-extrabold uppercase tracking-wider text-amber-400">
+                      <span className="text-[18px] font-extrabold uppercase tracking-wider text-amber-400">
                         {selectedPersona.name} ({selectedPersona.dialectName})
                       </span>
                       <button
@@ -4765,14 +4801,14 @@ Return a strict JSON object with these properties:
                         className="p-0.5 rounded bg-white/10 hover:bg-white/20 text-white"
                         title="Hør på nytt"
                       >
-                        <Volume2 className="w-3 h-3" />
+                        <Volume2 className="w-5 h-5" />
                       </button>
                     </div>
-                    <p className="text-[10px] sm:text-[11px] font-bold text-white leading-snug">
+                    <p className="text-[20px] sm:text-[22px] font-bold text-white leading-snug">
                       «{liveAiCaption}»
                     </p>
                     {liveAiTranslation && (
-                      <p className="text-[9px] sm:text-[10px] text-slate-400 italic leading-snug">
+                      <p className="text-[18px] sm:text-[20px] text-slate-400 italic leading-snug">
                         {liveAiTranslation}
                       </p>
                     )}
@@ -4828,22 +4864,6 @@ Return a strict JSON object with these properties:
                       <Mic className="w-5 h-5" />
                       <span className="text-xs">Snakk</span>
                     </>
-                  )}
-                </button>
-
-                <button
-                  onClick={toggleUserWebcam}
-                  className={`p-3.5 rounded-2xl border-b-4 active:border-b-0 active:translate-y-1 transition-all ${
-                    userCameraOn
-                      ? 'bg-sky-500 border-sky-700 text-white'
-                      : 'bg-slate-800 hover:bg-slate-700 border-slate-950 text-slate-300'
-                  }`}
-                  title="Slå kamera av/på"
-                >
-                  {userCameraOn ? (
-                    <Video className="w-5 h-5" />
-                  ) : (
-                    <VideoOff className="w-5 h-5" />
                   )}
                 </button>
 
@@ -5209,13 +5229,13 @@ Return a strict JSON object with these properties:
                   <select
                     value={aiModel}
                     onChange={(e) => setAiModel(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 font-bold text-xs bg-white"
+                    className="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 bg-white font-bold text-xs text-slate-900"
                   >
-                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast)</option>
-                    <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
-                    <option value="gemini-3.8-flash">gemini-3.8-flash</option>
-                    <option value="gemini-3.6-flash">gemini-3.6-flash</option>
-                    <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+                    <option className="text-slate-900" value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast)</option>
+                    <option className="text-slate-900" value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+                    <option className="text-slate-900" value="gemini-3.8-flash">gemini-3.8-flash</option>
+                    <option className="text-slate-900" value="gemini-3.6-flash">gemini-3.6-flash</option>
+                    <option className="text-slate-900" value="gemini-3.5-flash">gemini-3.5-flash</option>
                   </select>
                 </div>
 
@@ -5226,11 +5246,11 @@ Return a strict JSON object with these properties:
                   <select
                     value={defaultSubtitleMode}
                     onChange={(e) => setDefaultSubtitleMode(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 font-bold text-xs bg-white"
+                    className="w-full px-3 py-2.5 rounded-xl border-2 border-slate-200 bg-white font-bold text-xs text-slate-900"
                   >
-                    <option value="dialect">Vis dialekt-undertekst</option>
-                    <option value="all">Vis dialekt + Bokmål & Engelsk</option>
-                    <option value="hidden">Skjul undertekst først (Lytt)</option>
+                    <option className="text-slate-900" value="dialect">Vis dialekt-undertekst</option>
+                    <option className="text-slate-900" value="all">Vis dialekt + Bokmål & Engelsk</option>
+                    <option className="text-slate-900" value="hidden">Skjul undertekst først (Lytt)</option>
                   </select>
                 </div>
               </div>

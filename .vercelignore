@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+.tts-cache/
+dist/
+node_modules/
+.git/
+.vercel/

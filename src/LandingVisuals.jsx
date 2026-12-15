@@ -385,7 +385,7 @@ export function PersonaPortrait({ persona }) {
             <stop offset="100%" stopColor="#f0c3a4" />
           </linearGradient>
         </defs>
-        {/* Soft Trondheim daylight bokeh */}
+        {/* Soft daylight bokeh */}
         <rect width="140" height="165" fill="url(#marteBg)" />
         <circle cx="28" cy="34" r="24" fill="#f8fafc" opacity="0.42" />
         <circle cx="114" cy="40" r="26" fill="#fef3c7" opacity="0.32" />
@@ -434,6 +434,49 @@ export function PersonaPortrait({ persona }) {
 
         {/* Bright smile */}
         <path d="M60 83 Q70 92 80 83" stroke="#9f1239" strokeWidth="2.2" strokeLinecap="round" fill="#ffffff" />
+      </svg>
+    );
+  }
+
+  if (persona.id === 'maja') {
+    return (
+      <svg
+        viewBox="0 0 140 165"
+        className="w-full h-full object-cover"
+        role="img"
+        aria-label={`${persona.name} portrait`}
+      >
+        <defs>
+          <linearGradient id="majaBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#f3b8a4" />
+            <stop offset="55%" stopColor="#dce8e4" />
+            <stop offset="100%" stopColor="#7caaa5" />
+          </linearGradient>
+          <linearGradient id="majaSkin" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#f9dcc8" />
+            <stop offset="100%" stopColor="#e9b99d" />
+          </linearGradient>
+        </defs>
+        <rect width="140" height="165" fill="url(#majaBg)" />
+        <circle cx="110" cy="30" r="22" fill="#fff7ed" opacity="0.55" />
+        <path d="M0 100 L20 82 L39 100 L39 165 L0 165 Z" fill="#557c7b" opacity="0.55" />
+        <path d="M94 91 L109 68 L124 91 L124 165 L94 165 Z" fill="#486f70" opacity="0.65" />
+        <path d="M44 94 L60 72 L77 94 L77 165 L44 165 Z" fill="#668c86" opacity="0.55" />
+        <path d="M15 165 C19 126 41 114 70 114 C99 114 121 126 125 165 Z" fill="#203c48" />
+        <path d="M51 116 L70 140 L89 116" fill="#f8f4ee" />
+        <path d="M60 116 L70 132 L80 116" fill="#cf715f" />
+        <rect x="59" y="96" width="22" height="24" rx="8" fill="#e8b99b" />
+        <path d="M39 62 C35 31 52 18 72 18 C94 18 105 36 101 69 L97 118 L84 126 L46 120 L39 62 Z" fill="#38241f" />
+        <rect x="42" y="34" width="56" height="73" rx="27" fill="url(#majaSkin)" />
+        <path d="M41 62 C41 31 55 20 73 20 C92 20 102 35 100 59 C89 42 76 37 61 43 C52 46 46 53 41 62 Z" fill="#38241f" />
+        <path d="M47 57 Q57 52 64 56" stroke="#55352b" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+        <path d="M77 56 Q84 52 92 57" stroke="#55352b" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+        <ellipse cx="57" cy="65" rx="3.2" ry="3.6" fill="#31505a" />
+        <ellipse cx="83" cy="65" rx="3.2" ry="3.6" fill="#31505a" />
+        <circle cx="58" cy="64" r="1" fill="#ffffff" />
+        <circle cx="84" cy="64" r="1" fill="#ffffff" />
+        <path d="M70 66 L68 76 Q70 78 73 76" stroke="#c58f71" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+        <path d="M59 85 Q70 94 81 85" stroke="#9f4f4c" strokeWidth="2.3" strokeLinecap="round" fill="#ffffff" />
       </svg>
     );
   }
