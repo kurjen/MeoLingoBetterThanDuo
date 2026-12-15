@@ -14,10 +14,36 @@ const GEMINI_TTS_MODELS = [
 ]
 
 const TTS_CACHE_VERSION = 'v3-clean-text'
+const DEFAULT_QUOTA_COOLDOWN_SEC = 60
+
+async function readRetryAfterSec(apiRes) {
+  const header = Number(apiRes.headers.get('retry-after'))
+  if (Number.isFinite(header) && header > 0) return Math.ceil(header)
+  try {
+    const body = await apiRes.json()
+    const retryInfo = (body?.error?.details || []).find((d) => d?.retryDelay)
+    const seconds = parseFloat(retryInfo?.retryDelay)
+    if (Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds)
+  } catch {}
+  return DEFAULT_QUOTA_COOLDOWN_SEC
+}
 
 function geminiTtsMiddleware(env) {
   const cacheDir = path.resolve(process.cwd(), '.tts-cache')
   const inFlight = new Map()
+  let quotaBlockedUntil = 0
+
+  const sendQuotaExceeded = (res) => {
+    res.statusCode = 429
+    res.setHeader('Content-Type', 'application/json')
+    res.end(
+      JSON.stringify({
+        error: 'Gemini TTS quota exceeded',
+        quotaExceeded: true,
+        retryAfterSec: Math.max(1, Math.ceil((quotaBlockedUntil - Date.now()) / 1000)),
+      })
+    )
+  }
 
   return {
     name: 'gemini-tts-api',
@@ -77,6 +103,12 @@ function geminiTtsMiddleware(env) {
             return
           }
 
+          // Skip Google entirely while the quota cooldown is active
+          if (Date.now() < quotaBlockedUntil) {
+            sendQuotaExceeded(res)
+            return
+          }
+
           // 2. Deduplicate concurrent requests for the same line
           let job = inFlight.get(cacheKey)
           if (!job) {
@@ -110,10 +142,16 @@ function geminiTtsMiddleware(env) {
                   }),
                 })
 
+                if (apiRes.status === 429) {
+                  const retryAfterSec = await readRetryAfterSec(apiRes)
+                  quotaBlockedUntil = Date.now() + retryAfterSec * 1000
+                  const quotaErr = new Error(`${model}: HTTP 429`)
+                  quotaErr.quotaExceeded = true
+                  throw quotaErr
+                }
                 if (!apiRes.ok) {
                   lastError = `${model}: HTTP ${apiRes.status}`
-                  // Fail over immediately on 429 quota/rate-limit or 404/503
-                  if ([404, 429, 500, 503].includes(apiRes.status)) continue
+                  if ([404, 500, 503].includes(apiRes.status)) continue
                   throw new Error(lastError)
                 }
 
@@ -149,6 +187,10 @@ function geminiTtsMiddleware(env) {
           res.setHeader('Content-Type', 'application/json')
           res.end(payloadStr)
         } catch (err) {
+          if (err?.quotaExceeded) {
+            sendQuotaExceeded(res)
+            return
+          }
           res.statusCode = 502
           res.setHeader('Content-Type', 'application/json')
           res.end(

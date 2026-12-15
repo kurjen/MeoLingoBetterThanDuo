@@ -1632,6 +1632,45 @@ function evaluateNorwegianTurnLocally(userText, persona, topic, turnCount) {
   };
 }
 
+const TTS_QUOTA_NOTICE =
+  'Stemmekvoten for Gemini er nådd – bruker nettleserens reservestemme til kvoten er tilbake. (Gemini voice quota reached – using the browser backup voice for now.)';
+const DEFAULT_TTS_QUOTA_COOLDOWN_MS = 60_000;
+
+const createTtsQuotaError = () => {
+  const err = new Error('Gemini TTS quota exceeded');
+  err.quotaExceeded = true;
+  return err;
+};
+
+// Reads a (possibly still streaming) JSON string value, decoding escapes as far as they are complete
+const extractPartialJsonString = (raw, key) => {
+  const match = new RegExp(`"${key}"\\s*:\\s*"`).exec(raw || '');
+  if (!match) return null;
+  const escapes = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f' };
+  let i = match.index + match[0].length;
+  let text = '';
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (ch === '\\') {
+      if (i + 1 >= raw.length) break;
+      const next = raw[i + 1];
+      if (next === 'u') {
+        if (i + 6 > raw.length) break;
+        text += String.fromCharCode(parseInt(raw.slice(i + 2, i + 6), 16));
+        i += 6;
+        continue;
+      }
+      text += escapes[next] ?? next;
+      i += 2;
+      continue;
+    }
+    if (ch === '"') return { text, closed: true };
+    text += ch;
+    i += 1;
+  }
+  return { text, closed: false };
+};
+
 // ==========================================
 // 4. MAIN APPLICATION COMPONENT
 // ==========================================
@@ -1746,6 +1785,8 @@ export default function App() {
   const rawTtsCacheRef = useRef(new Map());
   const prewarmedOpeningsRef = useRef(new Map());
   const recognitionRef = useRef(null);
+  const ttsQuotaBlockedUntilRef = useRef(0);
+  const speechRunIdRef = useRef(0);
   const shouldKeepListeningRef = useRef(false);
   const dictatedBaseTextRef = useRef('');
   const recognitionRestartTimerRef = useRef(null);
@@ -2102,6 +2143,7 @@ export default function App() {
   // 5. SPOKEN NORWEGIAN + SYNCHRONIZED SUBTITLE ENGINE
   // ==========================================
   const stopSpeaking = () => {
+    speechRunIdRef.current += 1;
     if (talkingHeadRef.current && talkingHeadReadyRef.current) {
       try {
         talkingHeadRef.current.stopSpeaking();
@@ -2155,13 +2197,18 @@ export default function App() {
     }
 
     const requestPromise = (async () => {
+      if (Date.now() < ttsQuotaBlockedUntilRef.current) {
+        throw createTtsQuotaError();
+      }
+
       let audioData = null;
       let mimeType = 'audio/wav';
       let model = 'gemini-3.8-flash-tts';
 
       // 1. Primary path: server route (/api/gemini-tts via Vite locally or Vercel serverless function)
+      let serverRes = null;
       try {
-        const res = await fetch('/api/gemini-tts', {
+        serverRes = await fetch('/api/gemini-tts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -2173,8 +2220,8 @@ export default function App() {
           })
         });
 
-        if (res.ok) {
-          const result = await res.json();
+        if (serverRes.ok) {
+          const result = await serverRes.json();
           if (result?.data) {
             audioData = result.data;
             mimeType = result.mimeType || 'audio/wav';
@@ -2183,6 +2230,18 @@ export default function App() {
         }
       } catch {
         // Fall through to direct browser Gemini TTS call if API key is available
+      }
+
+      // Quota reached: don't retry the same key directly from the browser
+      if (serverRes?.status === 429) {
+        let retryAfterSec = 0;
+        try {
+          retryAfterSec = Number((await serverRes.json())?.retryAfterSec) || 0;
+        } catch {}
+        ttsQuotaBlockedUntilRef.current =
+          Date.now() +
+          (retryAfterSec > 0 ? retryAfterSec * 1000 : DEFAULT_TTS_QUOTA_COOLDOWN_MS);
+        throw createTtsQuotaError();
       }
 
       // 2. Direct browser fallback: send ONLY the clean Norwegian line so the model never reads instructions aloud
@@ -2223,9 +2282,13 @@ export default function App() {
             }
           );
 
+          if (apiRes.status === 429) {
+            ttsQuotaBlockedUntilRef.current = Date.now() + DEFAULT_TTS_QUOTA_COOLDOWN_MS;
+            throw createTtsQuotaError();
+          }
           if (!apiRes.ok) {
             lastErr = `${candidateModel}: HTTP ${apiRes.status}`;
-            if ([404, 429, 500, 503].includes(apiRes.status)) continue;
+            if ([404, 500, 503].includes(apiRes.status)) continue;
             throw new Error(lastErr);
           }
 
@@ -2411,6 +2474,9 @@ export default function App() {
         source.start(0);
         return;
       } catch (ttsErr) {
+        if (ttsErr?.quotaExceeded) {
+          setAudioError(TTS_QUOTA_NOTICE);
+        }
         console.warn('[MeoLingo] Gemini TTS failed, falling back to browser speech:', ttsErr);
         // Proceed seamlessly to Layer 2 (Web Speech API / Web Audio Synth)
       }
@@ -2659,6 +2725,76 @@ export default function App() {
     throw new Error(lastError);
   };
 
+  // Streams a JSON response via SSE, reporting the accumulated raw text as it arrives
+  const callGeminiTextJsonStream = async (payload, onPartialText, preferredModel = aiModel) => {
+    const apiKey = userApiKey.trim();
+    if (!apiKey) {
+      throw new Error('No Gemini API key configured');
+    }
+
+    const candidates = [
+      preferredModel,
+      ...GEMINI_TEXT_MODELS.filter((m) => m !== preferredModel)
+    ].filter(Boolean);
+
+    let lastError = 'All Gemini text models failed';
+    for (const model of candidates) {
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok || !res.body) {
+        lastError = `${model}: HTTP ${res.status}`;
+        if ([404, 429, 500, 503].includes(res.status)) continue;
+        throw new Error(lastError);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let raw = '';
+      const consumeLine = (line) => {
+        const trimmedLine = line.trim();
+        if (!trimmedLine.startsWith('data:')) return;
+        const data = trimmedLine.slice(5).trim();
+        if (!data || data === '[DONE]') return;
+        try {
+          const chunk = JSON.parse(data);
+          const text = (chunk?.candidates?.[0]?.content?.parts || [])
+            .map((p) => p.text || '')
+            .join('');
+          if (text) {
+            raw += text;
+            onPartialText?.(raw);
+          }
+        } catch {}
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let newlineIdx;
+        while ((newlineIdx = buffer.indexOf('\n')) >= 0) {
+          consumeLine(buffer.slice(0, newlineIdx));
+          buffer = buffer.slice(newlineIdx + 1);
+        }
+      }
+      if (buffer) consumeLine(buffer);
+
+      if (!raw) {
+        lastError = `${model}: empty text response`;
+        continue;
+      }
+      return JSON.parse(raw);
+    }
+
+    throw new Error(lastError);
+  };
+
   const generateLevelAdaptedOpening = async (persona, topic, levelObj) => {
     const apiKey = userApiKey.trim();
     if (!apiKey) {
@@ -2858,6 +2994,151 @@ Return strict JSON with:
     }
   };
 
+  // Speaks a streaming reply sentence by sentence: each finished sentence is sent to TTS immediately
+  // (in parallel) and queued on the TalkingHead avatar in order. Falls back to speakNorwegianText
+  // (browser voice + quota notice) when Gemini TTS or the avatar is unavailable.
+  const createStreamingSentenceSpeaker = (persona, rate) => {
+    const MIN_CHUNK_CHARS = 25;
+    const runId = ++speechRunIdRef.current;
+    const messageId = `videocall-${Date.now()}`;
+    const ctx = ensureAudioContext();
+    const canStream =
+      Boolean(ctx && talkingHeadReadyRef.current && talkingHeadRef.current) &&
+      Date.now() >= ttsQuotaBlockedUntilRef.current;
+    const isActive = () => runId === speechRunIdRef.current;
+
+    const chunks = [];
+    let consumedChars = 0;
+    let carry = '';
+    let replyClosed = false;
+    let chain = Promise.resolve();
+    let started = false;
+    let failedAtIndex = -1;
+    let pendingPlayback = 0;
+    let allQueued = false;
+
+    setAudioError('');
+    setActiveAudioId(messageId);
+    setIsLoadingAudio(true);
+
+    const finishPlayback = () => {
+      if (!isActive() || !allQueued || pendingPlayback > 0) return;
+      if (failedAtIndex >= 0) {
+        const remaining = chunks.slice(failedAtIndex).join(' ');
+        if (remaining) speakNorwegianText(remaining, messageId, rate, persona);
+        return;
+      }
+      setIsPlayingAudio(false);
+      setActiveAudioId(null);
+      setSpokenWordIndex(-1);
+    };
+
+    const enqueueChunk = (chunkText) => {
+      const index = chunks.length;
+      chunks.push(chunkText);
+      if (!canStream || failedAtIndex >= 0) return;
+
+      const audioPromise = fetchGeminiTtsAudioBuffer(chunkText, persona, ctx);
+      audioPromise.catch(() => {});
+
+      chain = chain.then(async () => {
+        if (failedAtIndex >= 0 || !isActive()) return;
+        try {
+          const { audioBuffer, model } = await audioPromise;
+          const head = talkingHeadRef.current;
+          if (!isActive()) return;
+          if (!head || !talkingHeadReadyRef.current) throw new Error('Avatar not ready');
+
+          const timings = buildAudioAlignedWordTimings(chunkText, audioBuffer, rate);
+          const playbackBuffer = timeScaleAudioBuffer(head.audioCtx || ctx, audioBuffer, rate);
+          const endMs =
+            Math.max(timings.speechEndMs || timings.totalDurationMs, timings.totalDurationMs) + 60;
+
+          if (!started) {
+            started = true;
+            setIsLoadingAudio(false);
+            setIsPlayingAudio(true);
+            setAudioEngineStatus(formatTtsModelLabel(model));
+          }
+
+          pendingPlayback += 1;
+          head.speakAudio(
+            {
+              audio: playbackBuffer,
+              words: timings.words,
+              wtimes: timings.wtimes,
+              wdurations: timings.wdurations,
+              markers: [
+                () => {
+                  pendingPlayback -= 1;
+                  finishPlayback();
+                }
+              ],
+              mtimes: [endMs]
+            },
+            { lipsyncLang: 'no' }
+          );
+        } catch (err) {
+          if (failedAtIndex < 0) failedAtIndex = index;
+          if (err?.quotaExceeded) setAudioError(TTS_QUOTA_NOTICE);
+          console.warn('[MeoLingo] Sentence TTS failed, using fallback voice:', err);
+        }
+      });
+    };
+
+    // Merge very short sentences (e.g. "Hei!") into the next one for natural prosody
+    const pushSentence = (sentence) => {
+      const merged = carry ? `${carry} ${sentence}` : sentence;
+      if (merged.length < MIN_CHUNK_CHARS) {
+        carry = merged;
+        return;
+      }
+      carry = '';
+      enqueueChunk(merged);
+    };
+
+    const feed = (text, isClosed) => {
+      if (!isActive() || replyClosed || !text) return;
+      const rest = text.slice(consumedChars);
+      const boundary = /[.!?…]+["»”')\]]*\s+/g;
+      let lastEnd = 0;
+      let match;
+      while ((match = boundary.exec(rest))) {
+        const sentence = rest.slice(lastEnd, match.index + match[0].length).trim();
+        lastEnd = match.index + match[0].length;
+        if (sentence) pushSentence(sentence);
+      }
+      consumedChars += lastEnd;
+
+      if (isClosed) {
+        replyClosed = true;
+        const tail = rest.slice(lastEnd).trim();
+        consumedChars = text.length;
+        if (tail) pushSentence(tail);
+        if (carry) {
+          enqueueChunk(carry);
+          carry = '';
+        }
+      }
+    };
+
+    const finish = async (fullText) => {
+      if (!isActive()) return;
+      feed(fullText, true);
+      await chain;
+      if (!isActive()) return;
+      allQueued = true;
+
+      if (!canStream || (failedAtIndex >= 0 && !started)) {
+        speakNorwegianText(fullText, messageId, rate, persona);
+        return;
+      }
+      finishPlayback();
+    };
+
+    return { feed, finish };
+  };
+
   // Handle spoken/typed turn while inside Video Call mode
   const handleVideoCallTurn = async (textToSubmit) => {
     stopMicrophone();
@@ -2881,11 +3162,28 @@ Return strict JSON with:
       return;
     }
 
+    const pacedPersona = getVideoCallPersonaForLevel(
+      selectedPersona,
+      currentCefrLevel
+    );
+    const effectiveRate = Number(
+      Math.max(
+        0.7,
+        Math.min(1.15, playbackSpeed * currentCefrLevel.paceRate)
+      ).toFixed(2)
+    );
+    const speaker = createStreamingSentenceSpeaker(pacedPersona, effectiveRate);
+
     let result;
     try {
-      result = await callGeminiRoleplayEngine(trimmed);
+      result = await callGeminiRoleplayEngine(trimmed, (partialReply, closed) => {
+        setLiveAiCaption(partialReply);
+        setLiveAiTranslation('');
+        speaker.feed(partialReply, closed);
+      });
     } catch (err) {
       console.warn('[MeoLingo] Gemini roleplay request failed:', err);
+      stopSpeaking();
       setLiveAiCaption('Gemini kunne ikke svare. Kontroller modell og API-nøkkel, og prøv igjen.');
       setLiveAiTranslation(err.message);
       setSpeechError(`Gemini kunne ikke svare (${err.message}). Kontroller modell og API-nøkkel.`);
@@ -2911,22 +3209,7 @@ Return strict JSON with:
     }
 
     setIsGenerating(false);
-    const pacedPersona = getVideoCallPersonaForLevel(
-      selectedPersona,
-      currentCefrLevel
-    );
-    const effectiveRate = Number(
-      Math.max(
-        0.7,
-        Math.min(1.15, playbackSpeed * currentCefrLevel.paceRate)
-      ).toFixed(2)
-    );
-    speakNorwegianText(
-      result.personaReply,
-      `videocall-${Date.now()}`,
-      effectiveRate,
-      pacedPersona
-    );
+    speaker.finish(result.personaReply);
   };
 
   // ==========================================
@@ -3164,7 +3447,7 @@ Return strict JSON with:
   // ==========================================
   // 8. GEMINI API + FALLBACK CONVERSATION ENGINE
   // ==========================================
-  const callGeminiRoleplayEngine = async (userMessage) => {
+  const callGeminiRoleplayEngine = async (userMessage, onPartialReply = null) => {
     const systemPrompt = `You are "${selectedPersona.name}", a ${selectedPersona.age}-year-old ${selectedPersona.job} from ${selectedPersona.city}, Norway.
 You speak authentic ${selectedPersona.dialectName} dialect with a "${selectedPersona.vibe}" personality.
 Signature dialect words you naturally use: ${(selectedPersona.signatureWords || []).join(', ')}.
@@ -3258,10 +3541,30 @@ Return a strict JSON object with these properties:
             'personaReplyBokmal',
             'personaReplyTranslation',
             'suggestedHints'
+          ],
+          // Spoken reply first so it can be streamed to TTS sentence by sentence
+          propertyOrdering: [
+            'personaReply',
+            'personaReplyBokmal',
+            'personaReplyTranslation',
+            'score',
+            'grammarCorrection',
+            'dialectVersion',
+            'explanation',
+            'xpEarned',
+            'unlockedSlang',
+            'suggestedHints'
           ]
         }
       }
     };
+
+    if (onPartialReply) {
+      return await callGeminiTextJsonStream(payload, (raw) => {
+        const partial = extractPartialJsonString(raw, 'personaReply');
+        if (partial) onPartialReply(partial.text, partial.closed);
+      });
+    }
 
     return await callGeminiTextJson(payload);
   };

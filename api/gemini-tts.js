@@ -11,6 +11,29 @@ const GEMINI_TTS_MODELS = [
 const TTS_CACHE_VERSION = 'v3-clean-text'
 const memoryCache = new Map()
 const MAX_CACHE_ENTRIES = 64
+const DEFAULT_QUOTA_COOLDOWN_SEC = 60
+// Per warm instance: skip Google while a 429 cooldown is active
+let quotaBlockedUntil = 0
+
+async function readRetryAfterSec(apiRes) {
+  const header = Number(apiRes.headers.get('retry-after'))
+  if (Number.isFinite(header) && header > 0) return Math.ceil(header)
+  try {
+    const body = await apiRes.json()
+    const retryInfo = (body?.error?.details || []).find((d) => d?.retryDelay)
+    const seconds = parseFloat(retryInfo?.retryDelay)
+    if (Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds)
+  } catch {}
+  return DEFAULT_QUOTA_COOLDOWN_SEC
+}
+
+function sendQuotaExceeded(res) {
+  res.status(429).json({
+    error: 'Gemini TTS quota exceeded',
+    quotaExceeded: true,
+    retryAfterSec: Math.max(1, Math.ceil((quotaBlockedUntil - Date.now()) / 1000)),
+  })
+}
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
@@ -71,6 +94,11 @@ export default async function handler(req, res) {
       return
     }
 
+    if (Date.now() < quotaBlockedUntil) {
+      sendQuotaExceeded(res)
+      return
+    }
+
     let lastError = 'All Gemini TTS models failed'
     for (const model of GEMINI_TTS_MODELS) {
       const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`
@@ -92,9 +120,15 @@ export default async function handler(req, res) {
         }),
       })
 
+      if (apiRes.status === 429) {
+        const retryAfterSec = await readRetryAfterSec(apiRes)
+        quotaBlockedUntil = Date.now() + retryAfterSec * 1000
+        sendQuotaExceeded(res)
+        return
+      }
       if (!apiRes.ok) {
         lastError = `${model}: HTTP ${apiRes.status}`
-        if ([404, 429, 500, 503].includes(apiRes.status)) continue
+        if ([404, 500, 503].includes(apiRes.status)) continue
         throw new Error(lastError)
       }
 
